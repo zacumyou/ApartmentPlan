@@ -15,6 +15,15 @@ internal sealed class SpatialLookup<T> {
    if(!cells.TryGetValue((x,z),out var list))cells[(x,z)]=list=new List<T>();list.Add(value);
   }
  }
+ // Existence queries can stop at the first hit. Predicates must tolerate
+ // duplicate visits when an item spans multiple cells.
+ internal bool Any(double minX,double minZ,double maxX,double maxZ,Predicate<T> test){
+  int x0=Cell(minX),z0=Cell(minZ),x1=Cell(maxX),z1=Cell(maxZ);
+  for(int z=z0;z<=z1;z++)for(int x=x0;x<=x1;x++)if(cells.TryGetValue((x,z),out var list))
+   foreach(var item in list)if(test(item))return true;
+  foreach(var item in large)if(test(item))return true;
+  return false;
+ }
  internal IEnumerable<T> Within(double minX,double minZ,double maxX,double maxZ){
   var seen=new HashSet<T>();int x0=Cell(minX),z0=Cell(minZ),x1=Cell(maxX),z1=Cell(maxZ);
   for(int z=z0;z<=z1;z++)for(int x=x0;x<=x1;x++)if(cells.TryGetValue((x,z),out var list))foreach(var value in list)if(seen.Add(value))yield return value;

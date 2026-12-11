@@ -305,7 +305,12 @@ internal sealed partial class ResidentialLayout {
   if(mixedSizes)RankAssets();
   var crossOptions=!o.GenerateSurfaceParking?new[]{false}:o.ParkingOrientation==2?new[]{true,false}:new[]{false,true};
   var entranceOptions=o.ContinuousFrontage&&o.WideParkingAisle>o.ParkingAisle?new[]{true,false}:new[]{false};
-  foreach(var phase in mixedSizes&&o.EdgeInfill?new[]{"seed","ring","u","pair","single"}:new[]{"ring","u","pair","single"}){
+  var phases=mixedSizes&&o.EdgeInfill?new[]{"seed","ring","u","pair","single"}:new[]{"ring","u","pair","single"};
+  if(o.Variation!=null){
+   int first=phases.Length-4,preferred=first+1+o.Variation.Sequence%2;
+   (phases[first],phases[preferred])=(phases[preferred],phases[first]);
+  }
+  foreach(var phase in phases){
    bool seed=phase=="seed";string kind=seed?"single":phase;
    if(o.BuildingPattern!=0&&(kind=="ring"||kind=="u"))continue;
    if(kind=="ring"&&(!o.AllowRingCourts||!o.MixedDirections)||kind=="u"&&(!o.AllowOpenCourts||!o.MixedDirections)||kind=="pair"&&!o.AllowParallelPairs||kind=="single"&&!o.EdgeInfill)continue;
@@ -313,7 +318,8 @@ internal sealed partial class ResidentialLayout {
    var parkingDirections=kind=="single"&&o.ContinuousFrontage?new[]{false}:crossOptions;
    var housingTimer=o.Timing!=null?System.Diagnostics.Stopwatch.StartNew():null;
    int stride=Math.Max(1,(int)Math.Ceiling(o.SearchStep/cell));
-   for(int iy=1;iy<ny-1&&!HousingFull();iy+=stride)for(int ix=1;ix<nx-1&&!HousingFull();ix+=stride){
+   for(int sy=1;sy<ny-1&&!HousingFull();sy+=stride)for(int sx=1;sx<nx-1&&!HousingFull();sx+=stride){
+    int ix=o.Variation?.Scan(sx,nx,stride,true)??sx,iy=o.Variation?.Scan(sy,ny,stride,false)??sy;
     o.Cancellation.ThrowIfCancellationRequested();
     if(seed&&used.Count==orderedAssets.Count)break;
     if(kind=="ring"&&plan.Courts.Count(c=>c.Pattern=="ring")>=o.MaxRingCourts)break;

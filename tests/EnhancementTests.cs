@@ -29,7 +29,7 @@ static class EnhancementTests {
   var species=new[]{new TreeSpecies{Id="EU_AlderTree01",Radius=2.5},new TreeSpecies{Id="NA_LindenTree01",Radius=3},new TreeSpecies{Id="NA_HickoryTree01",Radius=3}};
   foreach(var pair in new[]{Tuple.Create("compact",compact),Tuple.Create("walks",walks)}){
    var trees=new GreenSpace(pair.Item2).Trees(species,12,6,73471);
-   File.WriteAllText("ApartmentPlan/docs/enhancement-"+pair.Item1+".json",JsonConvert.SerializeObject(new{Plan=pair.Item2,Assets=assets,Options=o,Entrances=entrances,Zones=zones,Trees=trees,Species=species}));
+   File.WriteAllText("ApartmentPlan/docs/enhancement-"+pair.Item1+".json",JsonConvert.SerializeObject(new{Plan=pair.Item2,Courses=ConstructionCurves.Create(pair.Item2),Assets=assets,Options=o,Entrances=entrances,Zones=zones,Trees=trees,Species=species}));
   }
   Console.WriteLine("PASS enhancement: buildings="+walks.Parcels.Count(r=>r.Kind==0)+" parking="+walks.Parcels.Sum(r=>r.ParkingSpaces)+" touchingRearPairs="+paired/2+" wideRoads="+walks.ConstructionRoutes.Count(r=>r.Use=="aisleWide")+" externalWalks="+links);
  }
@@ -37,10 +37,14 @@ static class EnhancementTests {
   Check(p.ParkingAccessFailures==0&&p.RequiredAccessFailures==0,"access failures");
   var local=p.Boundary.Select(p.Local).ToArray();foreach(var r in p.Parcels)Check(Layout.Contains(r,local),"outside parcel");
   for(int i=0;i<p.Parcels.Count;i++)for(int j=0;j<i;j++)Check(!Layout.Overlap(p.Parcels[i],p.Parcels[j]),"overlap");
-  Check(FrontageNetwork.Missing(p,assets,o.ParkingAisle,o.ParkingPavingMargin)==0,"native frontage");
-  var graph=ConstructionGraph.Create(p);var seen=new HashSet<ConstructionEdge>{graph[0]};bool changed=true;
+  var details=new List<string>();
+  if(FrontageNetwork.Missing(p,assets,o.ParkingAisle,o.ParkingPavingMargin,details)!=0){
+   File.WriteAllText("ApartmentPlan/docs/enhancement-rejected.json",JsonConvert.SerializeObject(new{Plan=p,Graph=ConstructionGraph.Create(p),Courses=ConstructionCurves.Create(p)}));
+   throw new Exception("native frontage "+string.Join(";",details));
+  }
+  var all=ConstructionGraph.Create(p);var graph=all.Where(e=>e.Use!="pedestrian").ToList();var seen=new HashSet<ConstructionEdge>{graph[0]};bool changed=true;
   while(changed){changed=false;foreach(var e in graph)if(!seen.Contains(e)&&seen.Any(q=>new[]{e.A,e.B}.Any(a=>new[]{q.A,q.B}.Any(b=>(a-b).Length<.03)))){seen.Add(e);changed=true;}}
   Check(seen.Count==graph.Count,"disconnected native graph "+string.Join(";",graph.Where(e=>!seen.Contains(e)).Select(JsonConvert.SerializeObject)));
-  foreach(var e in graph.Where(e=>e.Use=="pedestrian"))for(double t=0;t<=1;t+=.05){var p0=p.Local(e.A+(e.B-e.A)*t);Check(!p.Parcels.Any(r=>(r.Kind==0||r.Kind==2||r.Kind==5)&&Layout.Overlap(r,new Parcel{X=p0.X-e.Width/2+.05,Y=p0.Y-e.Width/2+.05,W=e.Width-.1,D=e.Width-.1})),"walk hits occupied area "+JsonConvert.SerializeObject(e)+" local="+JsonConvert.SerializeObject(p0));}
+  foreach(var e in all.Where(e=>e.Use=="pedestrian"))for(double t=0;t<=1;t+=.05){var p0=p.Local(e.A+(e.B-e.A)*t);Check(!p.Parcels.Any(r=>(r.Kind==0||r.Kind==2||r.Kind==5)&&Layout.Overlap(r,new Parcel{X=p0.X-e.Width/2+.05,Y=p0.Y-e.Width/2+.05,W=e.Width-.1,D=e.Width-.1})),"walk hits occupied area "+JsonConvert.SerializeObject(e)+" local="+JsonConvert.SerializeObject(p0));}
  }
 }

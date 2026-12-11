@@ -10,15 +10,34 @@ using Unity.Entities;
 using Unity.Mathematics;
 namespace ApartmentPlan {
 public partial class ConstructionTool {
- sealed class ValidationResult {internal readonly List<Entity> Buildings=new List<Entity>();internal bool Valid;internal string Detail="";}
+ sealed class ValidationResult {internal readonly List<Entity> Buildings=new List<Entity>();internal int NewBuildings;internal bool Valid;internal string Detail="";}
  struct FrontageCandidate {internal Bezier4x3 Curve;internal Game.Net.EdgeGeometry Geometry;internal CompositionFlags Flags;}
- IEnumerable<int> FrontageSnapshotSteps(SpatialLookup<FrontageCandidate> index){
-  Entity[] snapshot;int visited=0;var plan=World.GetExistingSystemManaged<PlanSystem>()?.Draft;
-  using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Game.Net.EdgeGeometry>(),ComponentType.ReadOnly<Game.Net.Curve>(),ComponentType.ReadOnly<Game.Buildings.ConnectedBuilding>(),ComponentType.Exclude<Deleted>()))
-  using(var es=q.ToEntityArray(Allocator.Temp))snapshot=es.ToArray();
-  foreach(var edge in snapshot){
+ // Query the actual frontage bounds, not every edge in the city. The net
+ // search tree can lag a preview or a just-applied road by several frames.
+ IEnumerable<int> FrontageSnapshotSteps(SpatialLookup<FrontageCandidate> index,List<Entity> buildings,Plan plan){
+  var low=new float2(float.MaxValue);var high=new float2(float.MinValue);int visited=0;
+  foreach(var b in buildings){
+   if(!PreviewBuilding(b))continue;
+   var data=EntityManager.GetComponentData<BuildingData>(EntityManager.GetComponentData<PrefabRef>(b).m_Prefab);
+   var front=Game.Buildings.BuildingUtils.CalculateFrontPosition(EntityManager.GetComponentData<Game.Objects.Transform>(b),data.m_LotSize.y).xz;
+   low=math.min(low,front);high=math.max(high,front);
    if(++visited%32==0)yield return 0;
-   if(!EntityManager.Exists(edge)||EntityManager.HasComponent<Deleted>(edge)||!EntityManager.HasComponent<Game.Net.Composition>(edge))continue;
+  }
+  if(visited==0)yield break;
+  var snapshot=new HashSet<Entity>(stagedRoads);
+  using(var nearby=new NativeList<Entity>(Allocator.Temp)){
+   var tree=World.GetOrCreateSystemManaged<Game.Net.SearchSystem>().GetNetSearchTree(true,out var job);job.Complete();
+   var query=new PlanSystem.WalkRoadQuery{Bounds=new Bounds2(low-9f,high+9f),Items=nearby};tree.Iterate(ref query);
+   foreach(var e in nearby)snapshot.Add(e);
+  }
+  using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Temp>(),ComponentType.ReadOnly<Game.Net.EdgeGeometry>(),ComponentType.Exclude<Deleted>()))
+  using(var es=q.ToEntityArray(Allocator.Temp))foreach(var e in es)snapshot.Add(e);
+  visited=0;
+  foreach(var edge in snapshot){
+   if(++visited%32==0){SetProgress(ConstructionPhases.Range(90,93,visited,snapshot.Count));yield return 0;}
+   if(!EntityManager.Exists(edge)||EntityManager.HasComponent<Deleted>(edge)||!EntityManager.HasComponent<Game.Net.Composition>(edge)||
+      !EntityManager.HasComponent<Game.Net.EdgeGeometry>(edge)||!EntityManager.HasComponent<Game.Net.Curve>(edge)||
+      !EntityManager.HasBuffer<Game.Buildings.ConnectedBuilding>(edge))continue;
    if(EntityManager.HasComponent<Temp>(edge)&&(EntityManager.GetComponentData<Temp>(edge).m_Flags&TempFlags.Delete)!=0)continue;
    if(plan?.Villa==true&&!VillaInternalRoad(edge,plan))continue;
    var composition=EntityManager.GetComponentData<Game.Net.Composition>(edge).m_Edge;
@@ -33,7 +52,7 @@ public partial class ConstructionTool {
    }
    index.Add(new FrontageCandidate{Curve=EntityManager.GetComponentData<Game.Net.Curve>(edge).m_Bezier,Geometry=geometry,Flags=flags},min.x-8.4,min.y-8.4,max.x+8.4,max.y+8.4);
   }
-  Trace.Event("construction.frontage.snapshot","edges="+snapshot.Length+" scans=1");
+  Trace.Event("construction.frontage.snapshot","edges="+snapshot.Count+" scans=1");
  }
  bool VillaInternalRoad(Entity edge,Plan plan){
   if(!EntityManager.Exists(edge)||!EntityManager.HasComponent<Game.Net.Curve>(edge))return false;
@@ -70,7 +89,8 @@ public partial class ConstructionTool {
   return false;
  }
  IEnumerable<int> ValidateSteps(ValidationResult result){
-  failureStage=4;ClearWarnings();ClearEvidence();Metrics.Clear();Metrics["ValidationCompleted"]=0;SetProgress(80);
+  failureStage=4;hiddenModels=false;ClearWarnings();ClearEvidence();Metrics.Clear();Metrics["ValidationCompleted"]=0;SetProgress(80);
+  var draft=Plans?.Draft;bool roadsFirst=ConstructionPhases.RoadsFirst(draft,villaStage);
   int edges=0,errors=0,blocked=0,replacements=0;var buildings=result.Buildings;
   var candidates=new SpatialLookup<Tuple<Entity,Entity,Game.Objects.Transform>>(8);var matchedBuildings=new HashSet<Entity>();
   temps.CompleteDependency();
@@ -94,7 +114,7 @@ public partial class ConstructionTool {
     }
     if(EntityManager.HasComponent<Game.Net.Edge>(e))edges++;
     if(t.m_Original==Entity.Null&&(t.m_Flags&TempFlags.Delete)==0&&EntityManager.HasComponent<Game.Buildings.Building>(e)&&EntityManager.HasComponent<Game.Objects.Transform>(e)&&EntityManager.HasComponent<PrefabRef>(e))
-    {var transform=EntityManager.GetComponentData<Game.Objects.Transform>(e);var position=transform.m_Position;
+    {result.NewBuildings++;var transform=EntityManager.GetComponentData<Game.Objects.Transform>(e);var position=transform.m_Position;
      candidates.Add(Tuple.Create(e,EntityManager.GetComponentData<PrefabRef>(e).m_Prefab,transform),position.x-1,position.z-1,position.x+1,position.z+1);}
 
    }
@@ -103,35 +123,63 @@ public partial class ConstructionTool {
   }
   Metrics["Edges"]=edges;Metrics["Errors"]=errors;Metrics["BlockedDeletions"]=blocked;Metrics["NetworkReplacements"]=replacements;
   if(blocked>0){Metrics["FailureFlags"]=1;result.Detail="Native operation would delete an existing object; blocked="+blocked+" (see construction.deletion.* log)";yield break;}
+  if(roadsFirst&&!previewModels&&!ConstructionPhases.CanCommit(false,true,expected.Count,result.NewBuildings)){
+   Metrics["FailureFlags"]=2;result.Detail="Building preview still present during road-only confirmation";yield break;
+  }
   yield return 1;
   foreach(var target in expected){Entity found=Entity.Null;foreach(var c in candidates.At(target.Item2.x,target.Item2.z)){
    if(matchedBuildings.Contains(c.Item1)||c.Item2!=target.Item1||math.distancesq(c.Item3.m_Position,target.Item2)>=1||math.abs(math.dot(c.Item3.m_Rotation.value,target.Item3.value))<=.999)continue;
-   found=c.Item1;break;
-  }if(found==Entity.Null){WarningObject(target.Item1,target.Item2,target.Item3,true);warningNotice="AP.Warning.Missing";Metrics["FailureFlags"]=2;result.Detail="Native building preview incomplete: "+buildings.Count+"/"+expected.Count;yield break;}buildings.Add(found);matchedBuildings.Add(found);yield return 0;}
-  failureStage=5;SetProgress(84);
+   if(!PreviewBuilding(c.Item1)||EntityManager.GetComponentData<PrefabRef>(c.Item1).m_Prefab!=target.Item1)continue;found=c.Item1;break;
+  }if(found==Entity.Null){WarningObject(target.Item1,target.Item2,target.Item3,true);warningNotice="AP.Warning.Missing";Metrics["FailureFlags"]=2;result.Detail="Native building preview incomplete: "+buildings.Count+"/"+expected.Count;yield break;}if((EntityManager.GetComponentData<Temp>(found).m_Flags&TempFlags.Hidden)!=0)hiddenModels=true;
+  buildings.Add(found);matchedBuildings.Add(found);SetProgress(ConstructionPhases.Range(80,83,buildings.Count,expected.Count));yield return 0;}
+  if(roadsFirst){
+   // There is no committed frontage until the initial road graph settles.
+   // Still require every submitted model, deletion checks and zero native errors.
+   m_ErrorQuery.CompleteDependency();
+   Metrics["Buildings"]=buildings.Count;Metrics["ValidationCompleted"]=1;Metrics["NativeErrorEntities"]=m_ErrorQuery.CalculateEntityCount();
+   Metrics["FailureFlags"]=(edges==0?512:0)|(errors>0||!m_ErrorQuery.IsEmptyIgnoreFilter?256:0);
+   Notice="AP.RoadStageHint";result.Valid=Metrics["FailureFlags"]==0;
+   result.Detail="road preview edges="+edges+" models="+buildings.Count+" errors="+errors;
+   yield break;
+  }
+  failureStage=5;SetProgress(83);
   foreach(var step in ValidateTreesSteps())yield return step;
   if(appliedTrees.Count!=expectedTrees.Count){Metrics["FailureFlags"]=4;result.Detail="Native tree preview incomplete: "+appliedTrees.Count+"/"+expectedTrees.Count;yield break;}
-  failureStage=6;SetProgress(88);
+  failureStage=6;SetProgress(85);
   foreach(var step in ValidatePavementSteps())yield return step;
   string pavement="pavement="+appliedPavement.Count+"/"+expectedPavement.Count;
   if(appliedPavement.Count!=expectedPavement.Count){Metrics["FailureFlags"]=8;result.Detail="Native pavement preview incomplete: "+pavement;yield break;}
-  failureStage=7;SetProgress(92);
+  failureStage=7;SetProgress(87);
   foreach(var step in MatchParkingPreviewsSteps())yield return step;
-  failureStage=8;SetProgress(95);
+  failureStage=8;SetProgress(89);
+  bool villa=draft?.Villa==true,needIndex=false;
+  int checkedCount=0;
+  foreach(var b in buildings){
+   if(!PreviewBuilding(b)){Metrics["FailureFlags"]=16;result.Detail="Preview changed before frontage check";yield break;}
+   if(ConstructionPhases.NeedsGeometry(villa,villa&&HasNativeFrontage(EntityManager.GetComponentData<Game.Buildings.Building>(b).m_RoadEdge))){needIndex=true;break;}
+   if(++checkedCount%32==0)yield return 0;
+  }
   var frontageIndex=new SpatialLookup<FrontageCandidate>(32);
-  foreach(var step in FrontageSnapshotSteps(frontageIndex))yield return step;
+  SetProgress(90);
+  if(needIndex)foreach(var step in FrontageSnapshotSteps(frontageIndex,buildings,draft))yield return step;
   int frontage=0,roadCandidates=0,nativeFrontageAccepted=0,attached=0,parkingLinks=0,aisleCandidates=0;
-  foreach(var b in buildings){if(!PreviewExists(b)){Metrics["FailureFlags"]=16;result.Detail="Native preview changed during validation; reopen preview";yield break;}
-   if(EntityManager.GetComponentData<Game.Buildings.Building>(b).m_RoadEdge!=Entity.Null)frontage++;
-   var road=EntityManager.GetComponentData<Game.Buildings.Building>(b).m_RoadEdge;var draft=World.GetExistingSystemManaged<PlanSystem>()?.Draft;bool external=draft?.Villa==true&&road!=Entity.Null&&!VillaInternalRoad(road,draft);
-   int tested=0,eligible=0,rejected=external?16:0,nearestCm=-1;
-   bool geometric=!external&&HasFrontageCandidate(b,frontageIndex,out tested,out eligible,out rejected,out nearestCm);
-   bool nativeAccepted=draft?.Villa==true&&HasNativeFrontage(road);
-   if(geometric||nativeAccepted){roadCandidates++;if(!geometric&&nativeAccepted)nativeFrontageAccepted++;}
-   else if(Mod.Options.RequireBuildingRoad||draft?.Villa==true){Evidence(b,3,(external?1:0)|(road==Entity.Null?2:0)|(!HasNativeFrontage(road)?4:0),new Dictionary<string,int>{{"edges",tested},{"connected",eligible},{"ownerKind",rejected},{"coverageCm",nearestCm},{"marginCm",840}});WarningEntity(b,true);warningNotice="AP.Warning.Frontage";}yield return 0;
+  int totalChecks=buildings.Count+appliedBays.Count,done=0;
+  int start=needIndex?93:90;
+  SetProgress(start);
+  foreach(var b in buildings){if(!PreviewBuilding(b)){Metrics["FailureFlags"]=16;result.Detail="Native preview changed during validation; reopen preview";yield break;}
+   var road=EntityManager.GetComponentData<Game.Buildings.Building>(b).m_RoadEdge;
+   if(road!=Entity.Null)frontage++;
+   bool nativeAccepted=villa&&HasNativeFrontage(road);
+   // A stale or pending-deletion reference is never a usable edge. Let the
+   // filtered spatial index test a surviving replacement just as for Entity.Null.
+   int tested=0,eligible=0,rejected=0,nearestCm=-1;
+   bool geometric=!nativeAccepted&&HasFrontageCandidate(b,frontageIndex,out tested,out eligible,out rejected,out nearestCm);
+   if(geometric||nativeAccepted){roadCandidates++;if(nativeAccepted)nativeFrontageAccepted++;}
+   else if(Mod.Options.RequireBuildingRoad||draft?.Villa==true){Evidence(b,3,(road==Entity.Null?2:0)|(!HasNativeFrontage(road)?4:0),new Dictionary<string,int>{{"edges",tested},{"connected",eligible},{"ownerKind",rejected},{"coverageCm",nearestCm},{"marginCm",840}});WarningEntity(b,true);warningNotice="AP.Warning.Frontage";}
+   SetProgress(ConstructionPhases.Range(start,99,++done,totalChecks));yield return 0;
   }
   foreach(var bay in appliedBays){
-   yield return 0;
+   SetProgress(ConstructionPhases.Range(start,99,done++,totalChecks));yield return 0;
    if(!PreviewExists(bay)||!EntityManager.HasComponent<Game.Objects.Attached>(bay)){Evidence(bay,4);WarningEntity(bay,true);warningNotice="AP.Warning.Parking";continue;}
    var parent=EntityManager.GetComponentData<Game.Objects.Attached>(bay).m_Parent;
    if(!EntityManager.Exists(parent)||EntityManager.HasComponent<Deleted>(parent)||!EntityManager.HasComponent<Game.Net.Edge>(parent)){Evidence(bay,4);WarningEntity(bay,true);warningNotice="AP.Warning.Parking";continue;}attached++;
@@ -148,10 +196,14 @@ public partial class ConstructionTool {
   bool requireRoad=Mod.Options.RequireBuildingRoad||World.GetExistingSystemManaged<PlanSystem>()?.Draft?.Villa==true;
    Notice=requireRoad&&roadCandidates!=buildings.Count?"AP.Native.FrontageNeeded":aisleCandidates!=expectedBays.Count?"AP.Native.ParkingNeeded":"AP.Native.ParkingPending";
   Metrics["FailureFlags"]=(requireRoad&&roadCandidates!=buildings.Count?32:0)|(appliedBays.Count!=expectedBays.Count?64:0)|(attached!=expectedBays.Count||aisleCandidates!=expectedBays.Count?128:0)|(errors>0||!m_ErrorQuery.IsEmptyIgnoreFilter?256:0);
-  if((Plans?.Draft?.Villa==true||Plans?.Draft?.Tower==true)&&villaStage==0&&Plans?.Draft?.ReferenceStreetsOnly()!=true){Notice="AP.RoadStageHint";result.Valid=edges>0&&errors==0&&m_ErrorQuery.IsEmptyIgnoreFilter;Metrics["FailureFlags"]=(edges==0?512:0)|(errors>0||!m_ErrorQuery.IsEmptyIgnoreFilter?256:0);yield break;}
   result.Valid=(expected.Count>0||Plans?.CompoundApplying==true&&(expectedBays.Count>0||edges>0))&&(!requireRoad||roadCandidates==buildings.Count)&&appliedBays.Count==expectedBays.Count&&attached==expectedBays.Count&&aisleCandidates==expectedBays.Count&&(Plans?.Draft?.ReferenceStreetsOnly()==true||Plans?.CompoundApplying==true&&roadCandidates==expected.Count||edges>0||villaStage>=2&&stagedRoads.Any(e=>Live(e)&&EntityManager.HasComponent<Game.Net.Edge>(e)))&&errors==0&&m_ErrorQuery.IsEmptyIgnoreFilter;
   if(!result.Valid&&Metrics["FailureFlags"]==0)Metrics["FailureFlags"]=512;
  }
+ // Validation yields across frames. A Temp entity can survive conversion while
+ // its building, transform or prefab data has already been removed.
+ bool PreviewBuilding(Entity e)=>PreviewExists(e)&&EntityManager.HasComponent<Game.Buildings.Building>(e)&&
+  EntityManager.HasComponent<Game.Objects.Transform>(e)&&EntityManager.HasComponent<PrefabRef>(e)&&
+  EntityManager.HasComponent<BuildingData>(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab);
  bool PreviewExists(Entity e)=>EntityManager.Exists(e)&&!EntityManager.HasComponent<Deleted>(e)&&EntityManager.HasComponent<Temp>(e)&&(EntityManager.GetComponentData<Temp>(e).m_Flags&TempFlags.Delete)==0;
 }
 }

@@ -75,6 +75,76 @@ public static class TowerTests {
   if(FrontageNetwork.Missing(p,new[]{asset},8,1)!=1)throw new Exception("single entrance accepted isolated building");
   Console.WriteLine("independent entrance roots accepted; orphan building still rejected");
  }
+ public static void JunctionTopology(){
+  var host=new PlanBezier{A=new Point(-16,1),B=new Point(-6,6),C=new Point(5,-6),D=new Point(16,-1)};
+  var line=TowerGeometry.Line(new Point(0,-18),new Point(0,18));
+  var bend=new PlanBezier{A=new Point(-4,-15),B=new Point(-6,-7),C=new Point(6,6),D=new Point(4,15)};
+  var branch=TowerGeometry.Line(new Point(0,-23),new Point(0,-1.6));
+  foreach(var test in new[]{(branch,3),(line,4),(bend,4)}){
+   foreach(bool reverse in new[]{true,false}){
+    var p=new Plan{Tower=true,TowerAlgorithmVersion=1,Origin=new Point(100,140),Right=new Point(.8,.6),Forward=new Point(-.6,.8)};
+    foreach(var curve in reverse?new[]{test.Item1,host}:new[]{host,test.Item1})
+     p.Routes.Add(TowerGeometry.Route(new[]{curve},"aisle",8));
+    var graph=ConstructionCurves.Create(p);
+    var degrees=graph.SelectMany(c=>new[]{c.Curve.A,c.Curve.D}).GroupBy(q=>q).Select(g=>g.Count()).ToArray();
+    var meeting=graph.SelectMany(c=>new[]{c.Curve.A,c.Curve.D}).GroupBy(q=>q).Single(g=>g.Count()==test.Item2).Key;
+    var directions=graph.Select(r=>VillaGeometry.Unit(r.Curve.A.Equals(meeting)?r.Curve.B-meeting:r.Curve.C-meeting)).ToArray();
+    foreach(var dir in directions)if(directions.Count(v=>Math.Abs(SiteFrame.Dot(v,dir))<.001)<(test.Item2==4?2:1))throw new Exception("Skew tower branch");
+    if(graph.Count!=test.Item2||degrees.Count(n=>n==test.Item2)!=1||degrees.Count(n=>n==1)!=test.Item2)throw new Exception("Missing shared tower junction");
+   }
+  }
+  Console.WriteLine("PASS rotated T and transverse line/curve and curve/curve junctions in both input orders");
+ }
+ public static void WithoutParking(string output){
+  foreach(int angle in new[]{0,17,37,90,156,278}){
+   double rad=angle*Math.PI/180;
+   Point Rot(double x,double y)=>new Point(x*Math.Cos(rad)-y*Math.Sin(rad)+310,x*Math.Sin(rad)+y*Math.Cos(rad)-650);
+   var site=new[]{Rot(0,0),Rot(240,0),Rot(240,172),Rot(0,172)};
+   var entry=Rot(96,0);var frame=SiteFrame.Create(site,entry);
+   var gate=frame.Local(SiteFrame.Nearest(site,entry,out var normal));
+   var f=new Point(SiteFrame.Dot(normal,frame.Right),SiteFrame.Dot(normal,frame.Forward));
+   double len=new TowerRules()["EntranceInset"];
+   var boundaryTest=new TowerBoundary(site.Select(frame.Local).ToList());
+   if(!boundaryTest.Contains(VillaGeometry.Box(gate+f*len*.5,f,16,len))||
+       boundaryTest.Contains(VillaGeometry.Box(gate+f*(len*.5-.01),f,16,len)))throw new Exception("Driveway contact "+angle);
+  }
+  if(!Layout.ProperCrossing(new Point(-1,0),new Point(1,0),new Point(0,-.01),new Point(0,1)))throw new Exception("True crossing missed");
+  var boundary=new[]{new Point(0,0),new Point(300,0),new Point(300,240),new Point(0,240)};
+  var assets=new[]{new Asset{Id="Tower",Width=48,Depth=48,Height=80,Homes=100}};
+  var gates=new[]{new Point(150,0)};
+  // Slanted nine-vertex shoreline block reconstructed from the incident settings.
+  var shore=new[]{new Point(0,0),new Point(35,2),new Point(99,0),new Point(148,-2),new Point(144,66),new Point(112,67),new Point(91,68),new Point(52,62),new Point(-8,60)};
+  var shoreRules=new TowerRules();shoreRules.Set("Angle",136);shoreRules.Set("BuildingGap",14);
+  foreach(var size in new[]{16,40}){
+   var tower=new Asset{Id="Tower",Width=size,Depth=size==16?16:32,Height=80,Homes=100};
+   var options=new LayoutOptions{Tower=true,TowerWithoutParking=true,TowerRules=shoreRules,Road=24,ParkingAisle=8,Walkway=2};
+   var plan=Layout.GenerateHousing(shore,new[]{new Point(-4,30)},new[]{tower},options,null,null);
+   int buildings=plan.Parcels.Count(q=>q.Kind==0);
+   if(buildings==0||plan.Parcels.Any(q=>q.Kind==6)||FrontageNetwork.Missing(plan,new[]{tower},8,1)!=0)
+    throw new Exception("Shore block has no connected parking-free layout");
+   Console.WriteLine("Shore block "+size+"m: "+buildings+" connected buildings; "+plan.Diagnostics);
+   if(output!=null)File.WriteAllText(Path.Combine(output,"shore-"+size+".json"),Newtonsoft.Json.JsonConvert.SerializeObject(plan));
+  }
+  var narrow=shore.Select(q=>new Point(q.X,q.Y*38/60)).ToArray();
+  var small=new Asset{Id="Tower",Width=16,Depth=16,Height=80,Homes=100};
+  var noParking=new LayoutOptions{Tower=true,TowerWithoutParking=true,TowerRules=shoreRules,Road=24,ParkingAisle=8,Walkway=2};
+  var narrowPlan=Layout.GenerateHousing(narrow,new[]{new Point(-4,19)},new[]{small},noParking,null,null);
+  if(!narrowPlan.Parcels.Any(q=>q.Kind==0)||FrontageNetwork.Missing(narrowPlan,new[]{small},8,1)!=0)
+   throw new Exception("No connected frontage in narrow block");
+  Console.WriteLine("Narrow block: "+narrowPlan.Parcels.Count(q=>q.Kind==0)+" connected buildings");
+  var oversized=new Asset{Id="Oversized",Width=180,Depth=180,Height=80,Homes=100};
+  try{Layout.GenerateHousing(shore,new[]{new Point(-4,30)},new[]{oversized},noParking,null,null);throw new Exception("Accepted oversized tower");}
+  catch(ArgumentException e) when(e.Message=="AP.Tower.ConnectionFit"){Console.WriteLine("Oversized tower rejected");}
+  foreach(bool without in new[]{false,true}){
+   var options=new LayoutOptions{Tower=true,TowerWithoutParking=without,TowerParking=without?null:new Asset{Id="Parking",Width=16,Depth=24},Road=24,ParkingAisle=8,Walkway=2};
+   var plan=Layout.GenerateHousing(boundary,gates,assets,options,null,null);
+   int buildings=plan.Parcels.Count(q=>q.Kind==0),parking=plan.Parcels.Count(q=>q.Kind==6);
+   if(buildings==0||parking!=(without?0:1)||FrontageNetwork.Missing(plan,assets,8,1)!=0||!TowerConstruction.Create(plan).Any(q=>q.Use=="main"))
+    throw new Exception("Tower entrances or parking selection did not reach construction");
+   Console.WriteLine("Without parking="+without+" buildings="+buildings+" parking="+parking+" missing frontage=0");
+   if(output!=null)File.WriteAllText(Path.Combine(output,without?"without.json":"with.json"),Newtonsoft.Json.JsonConvert.SerializeObject(plan));
+  }
+ }
  public static void Run(){
  IndependentEntrances();
  WalkPolicy();

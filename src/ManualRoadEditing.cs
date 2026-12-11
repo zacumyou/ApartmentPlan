@@ -38,7 +38,7 @@ public partial class PlanSystem {
   Roads.AddRange(batch);RoadDraft.Clear();Mode="preview";
   Action reject=()=>{foreach(var road in batch)Roads.Remove(road);RoadDraft.Clear();RoadDraft.Roads.AddRange(batch);RoadDraft.Samples.AddRange(batch.Select(r=>r.Sample()));RoadPoints.AddRange(points);Mode="road";};
   Rebuild(reject);
-  if(!LayoutPending&&Mod.Options.AutoCalculate){reject();LayoutOutdated=false;}
+  if(!LayoutPending&&!waitForSiteCalculation&&Mod.Options.AutoCalculate){reject();LayoutOutdated=false;}
   Trace.Event("road.batch","segments="+batch.Length+" queued="+LayoutPending);
  }
 }

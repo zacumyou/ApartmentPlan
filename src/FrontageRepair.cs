@@ -37,7 +37,10 @@ internal sealed partial class ResidentialLayout {
  void RepairFrontageConnections(){
   if(!o.ContinuousFrontage)return;
   for(int pass=0;pass<32;pass++){
-   o.Cancellation.ThrowIfCancellationRequested();var graph=ConstructionGraph.Create(plan).Where(e=>e.Use!="pedestrian").ToList();var connected=EntranceComponent(plan,graph);
+   o.Cancellation.ThrowIfCancellationRequested();var graph=ConstructionGraph.Build(plan,true,(a,b,w)=>{
+    if(!ClearVehicleRibbon(a,b,w))return false;
+    PaintVehicleRibbon(a,b,w);return true;
+   }).Where(e=>e.Use!="pedestrian").ToList();var connected=EntranceComponent(plan,graph);
    var isolated=graph.Where(e=>!connected.Contains(e)).ToArray();if(isolated.Length==0)return;
    // Correct the raster access endpoint itself when it almost meets a real
    // junction. This avoids inserting a 1–2 m road stub beside the junction.

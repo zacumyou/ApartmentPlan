@@ -27,15 +27,21 @@ public partial class ConstructionTool:ToolBaseSystem {
  internal int RunGeneration;bool demolitionPrompted;
  internal bool Busy=>!committed&&(forceDemolitionStage>0||villaStage==1||villaStage==2||!submitted||previewWork!=null||applyRequested||previewRefreshAt>0);
  internal int Progress {get;private set;}
- void SetProgress(int value){value=Math.Max(Progress,Math.Min(100,value));if(value==Progress)return;Progress=value;if(Plans!=null)Plans.Revision++;}
+ bool previewModels,hiddenModels,confirmingRoads;
+ internal bool ShowBuildingFootprints=>!Demolishing&&!committed&&(hiddenModels||!submitted||!Valid||villaStage==1||villaStage==2||applyRequested&&villaStage==0&&ConstructionPhases.RoadsFirst(Plans?.Draft,0));
+ void SetProgress(int value){
+  int mapped=ConstructionPhases.Progress(villaStage,applyRequested,confirmingRoads,value);
+  PublishProgress(mapped);
+ }
+ void PublishProgress(int value){value=Math.Max(Progress,Math.Min(100,value));if(value==Progress)return;Progress=value;if(Plans!=null)Plans.Revision++;}
  void ResetProgress(){Progress=0;if(Plans!=null)Plans.Revision++;}
  internal bool Valid;internal string Report="";
  internal readonly Dictionary<string,int> Metrics=new Dictionary<string,int>();internal string Notice="";
  PlanSystem Plans=>World.GetExistingSystemManaged<PlanSystem>();
  protected override void OnCreate(){base.OnCreate();temps=GetEntityQuery(ComponentType.ReadOnly<Temp>(),ComponentType.Exclude<Deleted>());}
- protected override void OnStartRunning(){base.OnStartRunning();RunGeneration++;ClearWarnings();ClearEvidence();if(Plans!=null){Plans.NativeFailureSnapshot=null;Plans.NativeFailureEvidence=null;}failureStage=0;forceDemolitionStage=0;preexistingRoadIndex=new SpatialLookup<PlanBezier>(64);ResetProgress();demolitionPrompted=false;villaStage=0;roadWaitFrames=roadStableFrames=0;roadSignature=-1;stagedRoads.Clear();frame=0;attachmentPass=0;surfacePass=0;submitted=false;applyRequested=false;committed=false;Valid=false;Report="";Notice="";Metrics.Clear();expectedPavement.Clear();appliedPavement.Clear();pavementPrefab=Entity.Null;expectedTrees.Clear();appliedTrees.Clear();expected.Clear();expectedBays.Clear();bayDefinitions.Clear();appliedBuildings.Clear();appliedBays.Clear();OwnedEntities.Clear();previewRefreshAt=0;StartDemolitionRequest();}
+ protected override void OnStartRunning(){base.OnStartRunning();RunGeneration++;ClearWarnings();ClearEvidence();if(Plans!=null){Plans.NativeFailureSnapshot=null;Plans.NativeFailureEvidence=null;}failureStage=0;forceDemolitionStage=0;preexistingRoadIndex=new SpatialLookup<PlanBezier>(64);ResetProgress();demolitionPrompted=false;previewModels=hiddenModels=confirmingRoads=false;villaStage=0;roadWaitFrames=roadStableFrames=0;roadSignature=-1;stagedRoads.Clear();frame=0;attachmentPass=0;surfacePass=0;submitted=false;applyRequested=false;committed=false;Valid=false;Report="";Notice="";Metrics.Clear();expectedPavement.Clear();appliedPavement.Clear();pavementPrefab=Entity.Null;expectedTrees.Clear();appliedTrees.Clear();expected.Clear();expectedBays.Clear();bayDefinitions.Clear();appliedBuildings.Clear();appliedBays.Clear();OwnedEntities.Clear();previewRefreshAt=0;StartDemolitionRequest();}
  protected override void OnStopRunning(){RunGeneration++;ClearWarnings();ClearEvidence();failureStage=0;forceDemolitionStage=0;previewRefreshAt=0;ClearDefinitions();applyMode=ApplyMode.Clear;Valid=false;Demolishing=false;requestedDemolition=-1;requestedDemolitionTargets=null;if(!committed){Report="";Notice="";}base.OnStopRunning();}
- internal void Apply(bool confirmedReplacement=false){if(Demolishing&&(!confirmedReplacement||!Plans.ReplacingCompound(demolitionPlan)))return;if(Valid&&!committed){ResetProgress();applyRequested=true;}}
+ internal void Apply(bool confirmedReplacement=false){if(Demolishing&&(!confirmedReplacement||!Plans.ReplacingCompound(demolitionPlan)))return;if(Valid&&!committed&&(Demolishing||!Busy)){ResetProgress();confirmingRoads=previewModels;applyRequested=true;}}
  void ClearDefinitions(){deferDefinitions=false;previewWork?.Dispose();previewWork=null;validation=null;foreach(var e in definitions)if(EntityManager.Exists(e))EntityManager.DestroyEntity(e);definitions.Clear();submittedConnections.Clear();submittedCourses.Clear();}
  int failureStage;
  void CaptureFailure(){
@@ -62,6 +68,15 @@ public partial class ConstructionTool:ToolBaseSystem {
    if(villaStage==1){if(!deps.IsCompleted)return deps;deps.Complete();AdvanceRoadStage();return deps;}
    if(committed){if(frame<120)frame++;if(frame==120){if(!deps.IsCompleted)return deps;deps.Complete();frame++;if(Demolishing)AuditDemolition();else Audit();}return deps;}
    if(previewRefreshAt>0){if(UnityEngine.Time.realtimeSinceStartupAsDouble<previewRefreshAt||!deps.IsCompleted)return deps;deps.Complete();if(AdvanceLandscapePreview())return deps;}
+   if(ConstructionPhases.ClearModels(previewModels,applyRequested,submitted)){
+    // The visual preview must never reach Apply. Clear the entire provisional
+    // graph, wait a frame, then recreate and validate only its roads.
+    if(!deps.IsCompleted)return deps;
+    deps.Complete();ClearDefinitions();applyMode=ApplyMode.Clear;
+    expected.Clear();previewModels=false;submitted=false;Valid=false;frame=1;
+    surfacePass=attachmentPass=0;preexistingRoadIndex=new SpatialLookup<PlanBezier>(64);
+    Status("AP.NativeChecking");return deps;
+   }
    if(!submitted){
     if(frame++==0){if(!Demolishing)EnablePreviewAnarchy();applyMode=ApplyMode.Clear;return deps;}
     if(!deps.IsCompleted)return deps;deps.Complete();
@@ -69,7 +84,11 @@ public partial class ConstructionTool:ToolBaseSystem {
     if(s.Draft==null)throw new InvalidOperationException("Draft unavailable");
     if(previewWork==null){validation=new ValidationResult();previewWork=new FrameWork(PreparePreview(s,validation));Status("AP.NativeChecking");}
     if(!AdvanceWork())return deps;
-    submitted=true;frame=8;Valid=validation.Valid;if(villaStage==2){villaStage=3;applyRequested=Valid;if(!Valid)Notice="AP.RoadStagePartial";}if(Valid)SetProgress(100);Status(Valid?"AP.NativeReady":"AP.NativeBlocked",validation.Detail);return deps;
+    submitted=true;frame=8;Valid=validation.Valid;
+    if(!Valid)applyRequested=false;
+    if(villaStage==2){if(Valid)SetProgress(100);villaStage=3;applyRequested=Valid;if(!Valid)Notice="AP.RoadStagePartial";}
+    else if(Valid)SetProgress(100);
+    Status(!Valid?"AP.NativeBlocked":applyRequested?"AP.NativeChecking":"AP.NativeReady",validation.Detail);return deps;
    }
    if(!Demolishing&&!applyRequested)return deps;
    if(Demolishing&&++frame<8)return deps;
@@ -89,7 +108,8 @@ public partial class ConstructionTool:ToolBaseSystem {
    if(applyRequested){
     applyRequested=false;if(!Valid)return deps;
     if(!Demolishing){
-     bool roadsFirst=(s.Draft.Villa||s.Draft.Tower)&&villaStage==0&&!s.Draft.ReferenceStreetsOnly();
+     bool roadsFirst=ConstructionPhases.RoadsFirst(s.Draft,villaStage);
+     if(!ConstructionPhases.CanCommit(previewModels,roadsFirst,expected.Count,validation.NewBuildings))throw new InvalidOperationException("Provisional buildings cannot be committed with roads");
      if(!roadsFirst)appliedBuildings.AddRange(buildings);
      CaptureOwnership();
      if(villaStage==0&&!s.CompoundApplying&&!s.StoreConstructionRecord()){Valid=false;return deps;}
@@ -100,7 +120,7 @@ public partial class ConstructionTool:ToolBaseSystem {
       villaStage=1;frame=0;Valid=false;Status("AP.RoadStageWaiting");return deps;
      }
     }
-    ClearDefinitions();applyMode=ApplyMode.Apply;committed=true;frame=0;Valid=false;
+    ClearDefinitions();applyMode=ApplyMode.Apply;committed=true;PublishProgress(100);frame=0;Valid=false;
     if(Demolishing){
      var stored=s.Saved.Find(p=>p.Info.Number==demolitionPlan);if(stored!=null)s.StopDemolishedGrass(stored);
      s.NativeAuditAvailable=false;s.Request("nativeScheduleDemolition",demolitionPlan.ToString());Status("AP.DemolitionApplied");s.Sound(PlanSound.Demolish);
@@ -115,7 +135,7 @@ public partial class ConstructionTool:ToolBaseSystem {
   failureStage=1;foreach(var step in SubmitSteps(s))yield return step;
   SetProgress(65);
   for(int i=0;i<8;i++)yield return 1;
-  while(true){
+  while(!ConstructionPhases.RoadsFirst(s.Draft,villaStage)){
    failureStage=2;if(TrimLotSurfaces()){if(++surfacePass>6)throw new InvalidOperationException("Lot surfaces kept regenerating; turn off lot tiles and recreate preview");for(int i=0;i<8;i++)yield return 1;continue;}
    failureStage=3;foreach(var step in AttachParkingSteps(s))yield return step;
    if(!parkingChanged)break;
@@ -131,10 +151,10 @@ public partial class ConstructionTool:ToolBaseSystem {
  IEnumerable<int> SubmitSteps(PlanSystem s){
   if(s.Draft.RequiredAccessFailures>0)throw new InvalidOperationException("Required pedestrian access cannot be routed inside the site");
   foreach(var role in new[]{"main","aisle","pedestrian","turnaround"}){var selected=s.Network(role);if(selected!=null)Trace.Event("construction.network.selected","role="+role+" prefab="+selected.Id+" width="+selected.Width+" road="+!selected.Path+" car="+selected.Car+" walk="+selected.Walk,Trace.LocalTower);}
-  var graph=ConstructionCurves.Create(s.Draft);if(graph.Count>1500)throw new InvalidOperationException("Network segment budget exceeded");
+  var graph=ConstructionCurves.Create(s.Draft);if(graph.Count>PlanLimits.NativeCourses)throw new InvalidOperationException("Network segment budget exceeded");
   yield return 1;var connections=new SpatialLookup<ConnectionCandidate>(32);
-  foreach(var step in ConnectionSnapshotSteps(connections))yield return step;
   if(villaStage<2){
+  if(graph.Count>0)foreach(var step in ConnectionSnapshotSteps(connections))yield return step;
   SetProgress(5);var networkDefinitions=new List<Entity>();
   foreach(var edge in graph){var n=s.Network(edge.Use);if(n==null)throw new InvalidOperationException("Missing network: "+edge.Use);var a=Ground(edge.Curve.A);var b=Ground(edge.Curve.D);var curve=new Bezier4x3(a,Ground(edge.Curve.B),Ground(edge.Curve.C),b);var e=Definition(n.Entity,false);networkDefinitions.Add(e);
    var course=new NetCourse{m_Curve=curve,m_Length=MathUtils.Length(curve),m_FixedIndex=-1,m_Elevation=float2.zero,
@@ -149,12 +169,15 @@ public partial class ConstructionTool:ToolBaseSystem {
   using(var publish=new NativeArray<Entity>(networkDefinitions.ToArray(),Allocator.Temp))EntityManager.AddComponent<Updated>(publish);
   yield return 1;
   }
-  if((s.Draft.Villa||s.Draft.Tower)&&villaStage==0&&Plans?.Draft?.ReferenceStreetsOnly()!=true)yield break;
+  previewModels=ConstructionPhases.PreviewModels(s.Draft,villaStage,applyRequested);
+  if(!previewModels&&ConstructionPhases.RoadsFirst(s.Draft,villaStage))yield break;
   int objectStart=definitions.Count;deferDefinitions=true;
-  SetProgress(25);foreach(var step in SubmitPavementSteps(s,graph))yield return step;SetProgress(35);
-  foreach(var step in SubmitTreesSteps(s))yield return step;SetProgress(45);
-  int totalBuildings=s.Draft.Parcels.Count(p=>p.Kind==0||s.Draft.Tower&&p.Kind==6&&!string.IsNullOrEmpty(p.AssetId));
-  foreach(var parcel in s.Draft.Parcels.Where(p=>p.Kind==0||s.Draft.Tower&&p.Kind==6&&!string.IsNullOrEmpty(p.AssetId))){
+  if(!previewModels){
+   SetProgress(25);foreach(var step in SubmitPavementSteps(s,graph))yield return step;SetProgress(35);
+   foreach(var step in SubmitTreesSteps(s))yield return step;SetProgress(45);
+  }
+  int totalBuildings=s.Draft.Parcels.Count(p=>ConstructionPhases.Building(s.Draft,p));
+  foreach(var parcel in s.Draft.Parcels.Where(p=>ConstructionPhases.Building(s.Draft,p))){
    // Imported prefabs may have a different registered PrefabID type. Retain the
    // canonical entity discovered by the catalog instead of inventing an ID.
    var asset=s.Assets.Find(a=>a.Id==parcel.AssetId);if(asset==null||!s.BuildingPrefabs.TryGetValue(parcel.AssetId,out var entity)||!EntityManager.Exists(entity)||!EntityManager.HasComponent<BuildingData>(entity))throw new InvalidOperationException("Missing building: "+parcel.AssetId);
@@ -163,7 +186,20 @@ public partial class ConstructionTool:ToolBaseSystem {
    // Choose only rotations preserving the actual prefab lot size.
    Point forward=BuildingPlacement.Forward(parcel,asset);
    var f=s.Draft.Right*forward.X+s.Draft.Forward*forward.Y;var rotation=quaternion.LookRotationSafe(new float3((float)f.X,0,(float)f.Y),math.up());var position=Ground(s.Draft.World(center));
-   var definition=Definition(entity);EntityManager.AddComponentData(definition,new ObjectDefinition{m_Position=position,m_Rotation=rotation,m_Probability=100,m_PrefabSubIndex=-1,m_Scale=1,m_Intensity=1,m_ParentMesh=-1});SubmitBuildingChildren(entity,position,rotation);expected.Add(Tuple.Create(entity,position,rotation));SetProgress(45+15*expected.Count/Math.Max(1,totalBuildings));yield return 1;
+   var definition=Definition(entity);EntityManager.AddComponentData(definition,new ObjectDefinition{m_Position=position,m_Rotation=rotation,m_Probability=100,m_PrefabSubIndex=-1,m_Scale=1,m_Intensity=1,m_ParentMesh=-1});
+   if(!previewModels)SubmitBuildingChildren(entity,position,rotation);
+   expected.Add(Tuple.Create(entity,position,rotation));
+   SetProgress(ConstructionPhases.Range(previewModels?25:45,60,expected.Count,totalBuildings));
+   // These definitions do not become visible until the batch is published.
+   // FrameWork also yields at its 2 ms budget even within this small batch.
+   yield return !previewModels&&expected.Count%8==0?1:0;
+  }
+  if(previewModels){
+   // Only the native root models are needed for a reversible visual check.
+   // Driveways, lot surfaces, trees and parking still require settled lanes.
+   using(var models=new NativeArray<Entity>(definitions.Skip(objectStart).ToArray(),Allocator.Temp))
+    if(models.Length>0)EntityManager.AddComponent<Updated>(models);
+   yield return 1;yield break;
   }
   Entity bayEntity=Entity.Null;if(s.Draft.Parcels.Any(p=>p.Kind==2&&p.ParkingSpaces>0)&&!s.ResolveParkingDecal(out bayEntity))throw new InvalidOperationException("Loaded parking decal unavailable: "+PlanSystem.ParkingDecalId);
   Trace.Event("construction.parkingDecal",PlanSystem.ParkingDecalId+" width="+s.DecalWidth+" depth="+s.DecalDepth);
@@ -307,3 +343,5 @@ public partial class ConstructionTool:ToolBaseSystem {
  }
 }
 }
+
+

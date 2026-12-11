@@ -61,7 +61,15 @@ static class MasterPlanTests {
   foreach(var zone in zones){var local=zone.Points.Select(reserved.Local).ToList();foreach(var parcel in reserved.Parcels.Where(r=>zone.Kind==5||r.Kind!=zone.Kind))CheckSilent(!Layout.Inside(new Point(parcel.X+parcel.W/2,parcel.Y+parcel.D/2),local),"manual zone overwritten");}
   Check(true,"external exclusion and manual park survive building parking road and pedestrian packing");
   Check(reserved.RequiredAccessFailures==0,"all required building and facility pedestrian access points connected");
-  Check(reserved.Parcels.Any(r=>r.Kind==9),"pedestrian paths generated toward perimeter");
+  bool Exits(Plan plan)=>plan.ConstructionRoutes.Any(r=>r.Use=="pedestrian"&&r.Points.Any(pt=>!Layout.Inside(plan.World(pt),site)));
+  Check(!Exits(reserved),"no unsupported walk toward an unknown external road");
+  var walks=new LayoutOptions{MainParkingSetback=6,MainRoadPedestrian=true,AisleRoadPedestrian=true};
+  for(int y=16;y<270;y+=16)foreach(int x in new[]{0,160}){
+   int inward=x==0?1:-1;
+   walks.ExternalWalkTargets.Add(new ExternalWalkTarget{Inside=new Point(x+6*inward,y),Boundary=new Point(x,y),Road=new Point(x-6*inward,y)});
+  }
+  var linked=Layout.Generate(site,entries,assets,walks,null,zones);
+  Check(Exits(linked)&&linked.RequiredAccessFailures==0,"pedestrian paths generated toward actual perimeter targets");
   var multi=Layout.Generate(site,new[]{entries[0],entries[1],new Point(0,130)},assets,o,null,zones);Geometry(multi);Check(multi.Routes.Count(r=>r.Use=="main")==2,"three entrances belong to a connected master network");
   var neck=new[]{new Point(0,0),new Point(100,0),new Point(100,80),new Point(52,80),new Point(52,120),new Point(100,120),new Point(100,200),new Point(0,200),new Point(0,120),new Point(48,120),new Point(48,80),new Point(0,80)};
   try{Layout.Generate(neck,new[]{new Point(50,0),new Point(50,200)},assets,o,null,null);throw new Exception("narrow neck accepted");}catch(ArgumentException e){Check(e.Message=="DisconnectedEntrance","full-width road rejects a 4m neck");}

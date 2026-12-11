@@ -393,7 +393,7 @@ internal sealed partial class ResidentialLayout {
  bool reserveSizes;
  static Plan GenerateCandidate(IList<Point> boundary,IList<Point> entrances,IList<Asset> assets,LayoutOptions o,IList<Parcel> ramps,IList<ManualZone> zones,IList<ManualRoad> roads,bool reserveSizes){
   if(!Layout.Valid(boundary)||entrances==null||entrances.Count==0||entrances.Count>16)throw new ArgumentException("Boundary");
-  var p=Layout.Frame(boundary,entrances[0]);var timer=System.Diagnostics.Stopwatch.StartNew();var solver=new ResidentialLayout(p,o,assets,zones){reserveSizes=reserveSizes};
+  var p=SlabFrame(boundary,entrances[0],o.SlabAngle);var timer=System.Diagnostics.Stopwatch.StartNew();var solver=new ResidentialLayout(p,o,assets,zones){reserveSizes=reserveSizes};
   void Stage(string name){o.Cancellation.ThrowIfCancellationRequested();p.LayoutTimings[name]=timer.ElapsedMilliseconds;o.Timing?.Invoke(name,timer.ElapsedMilliseconds);timer.Restart();}
   Stage("grid");
   if(ramps!=null)foreach(var r in ramps){if(!solver.SiteContains(r)||!solver.Free(r))throw new ArgumentException("RampFit");solver.Paint(r,Fixed);solver.exact.Add(r);}

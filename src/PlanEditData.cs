@@ -14,7 +14,34 @@ public struct PlanEditByte:IBufferElementData,ISerializable {
  public void Serialize<T>(T w) where T:IWriter {w.Write(Value);}
  public void Deserialize<T>(T r) where T:IReader {r.Read(out Value);}
 }
+// Commands address plans by number. Keep every distinct ID reserved before
+// assigning a session alias to a duplicate or a negative UI sentinel.
+internal static class PlanNumbers {
+ internal static int[] Resolve(IEnumerable<int> source){
+  var ids=source.ToArray();var reserved=new HashSet<int>(ids);var seen=new HashSet<int>();int next=1;
+  for(int i=0;i<ids.Length;i++){
+   if(ids[i]>=0&&seen.Add(ids[i]))continue;
+   while(reserved.Contains(next))next++;
+   ids[i]=next++;
+  }
+  return ids;
+ }
+ internal static int Next(IEnumerable<int> source){
+  int max=source.DefaultIfEmpty(0).Max();
+  if(max<int.MaxValue)return max+1;
+  var used=new HashSet<int>(source);int n=1;while(used.Contains(n))n++;return n;
+ }
+}
 public sealed class PlanEditData {
+ internal static bool Readable(PlanEditData d){
+  bool Routes(List<PlanRoute> routes)=>routes!=null&&routes.All(r=>r?.Points!=null&&r.Curves!=null&&!r.Curves.Contains(null));
+  bool Usable(Plan p)=>p?.Parcels!=null&&!p.Parcels.Contains(null)&&p.Boundary!=null&&Routes(p.Routes)&&Routes(p.ConstructionRoutes);
+  bool ValidEdit(PlanEditData item)=>item?.Version==1&&item.Boundary!=null&&Layout.Valid(item.Boundary)&&item.Entrances!=null&&Usable(item.Draft)&&
+   (item.Ramps==null||!item.Ramps.Contains(null))&&(item.Roads==null||item.Roads.All(r=>r?.Points!=null))&&
+   (item.VillaConnections==null||item.VillaConnections.All(c=>c?.Arms!=null))&&
+   (item.Zones==null||item.Zones.All(z=>z?.Points!=null))&&(item.AppliedPlans==null||item.AppliedPlans.All(Usable));
+  return ValidEdit(d)&&(d.Pending==null||ValidEdit(d.Pending));
+ }
  public PlanEditData Pending;public List<Plan> AppliedPlans;
  public string Name;
  public List<VillaConnection> VillaConnections=new List<VillaConnection>();public int EditingNumber=-1;
@@ -100,6 +127,14 @@ sealed class PlanFieldContract:DefaultContractResolver {
  protected override List<MemberInfo> GetSerializableMembers(Type t)=>base.GetSerializableMembers(t).Where(m=>m is FieldInfo).ToList();
 }
 public static class PlanEditCodec {
+ internal static bool PlanSetting(string key,Type type){
+  if(key.StartsWith("Snap",StringComparison.Ordinal)||key.StartsWith("Show",StringComparison.Ordinal)||
+     key.EndsWith("Version",StringComparison.Ordinal)||key.EndsWith("Opacity",StringComparison.Ordinal)||
+     key=="ViewDistance"||key=="CloseDistance"||key=="AutoCalculate"||key=="DebugLogging")return false;
+  return type.IsPrimitive||type==typeof(string)&&(key=="TowerRulesJson"||key=="TowerParkingAsset"||
+   key=="TowerSurface"||key=="TowerEntranceSurface"||key=="TreeSpeciesJson"||
+   key=="VillaAisleNetwork"||key=="VillaMainNetwork"||key=="MainNetwork"||key=="AisleNetwork"||key=="WalkNetwork");
+ }
  public static readonly JsonSerializerSettings Settings=new JsonSerializerSettings{ContractResolver=new PlanFieldContract(),MaxDepth=64};
  public static byte[] Encode(PlanEditData data)=>Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(data,Settings));
  public static PlanEditData Decode(byte[] bytes)=>Decode(bytes,bytes.Length);

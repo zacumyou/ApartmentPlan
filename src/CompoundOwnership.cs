@@ -108,7 +108,7 @@ public partial class PlanSystem {
  }
  void BeginDemolition(){
   if(demolitionCountdown>0)return;
-  var stored=SelectedStored;var owned=OwnedObjects(stored);if(stored==null||owned.Count==0){Status="AP.NoOwnership";return;}
+  var stored=SelectedStored;if(stored==null||stored.Released)return;var owned=OwnedObjects(stored);if(stored==null||owned.Count==0){Status="AP.NoOwnership";return;}
   Trace.Event("plan.demolition.request","id="+stored.Info.Number+" replacement="+ReplacingCompound(stored.Info.Number));
   RecoverLegacyInvisibleRoads(stored,owned);
   var targets=DirectDemolitionTargets(stored,owned);
@@ -131,7 +131,7 @@ public partial class PlanSystem {
   if(OwnedObjects(stored).Count>0){Status="AP.DemolitionIncomplete";CancelCompoundReplacement();Revision++;return;}
   if(FinishCompoundReplacement(stored))return;
   bool reportHere=EditingPlan==id||EditingPlan<0&&Boundary.Count==0;
-  EntityManager.DestroyEntity(stored.Entity);Saved.Remove(stored);ForgetDemolishedPlan(id);
+  EntityManager.DestroyEntity(stored.Entity);Saved.Remove(stored);ForgetCompoundSelection(id);
   var tools=World.GetOrCreateSystemManaged<ToolSystem>();
   if(tools.activeTool is ConstructionTool active&&active.DemolitionPlan==id){if(Open)Activate();else Exit();}
   if(reportHere)Status="AP.DemolitionApplied";Revision++;
@@ -274,3 +274,6 @@ public partial class ConstructionTool {
  }
 }
 }
+
+
+

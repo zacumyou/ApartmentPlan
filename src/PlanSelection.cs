@@ -19,7 +19,7 @@ public partial class PlanSystem {
     high=Unity.Mathematics.math.max(high,Unity.Mathematics.math.max(shape.A,shape.B));
    }
    plan.BoundsMin=low;plan.BoundsMax=high;
-   if(plan.HitBoundary.Count<3)continue;
+   if(plan.Released||!plan.BoundaryEditable)continue;
    var bounds=VillaGeometry.Bounds(plan.HitBoundary);
    pickGrid.Add(i,bounds);
   }
@@ -35,10 +35,10 @@ public partial class PlanSystem {
 public partial class PlanSelection:GameSystemBase {
  Vector2 pressPosition;int pressPlan=-1;
  protected override void OnUpdate(){
-  var s=World.GetExistingSystemManaged<PlanSystem>();if(s==null||!s.Ready)return;s.HoverPlan=-1;
+  var s=World.GetExistingSystemManaged<PlanSystem>();if(s==null||!s.Ready){pressPlan=-2;return;}s.HoverPlan=-1;
   var input=Game.Input.InputManager.instance;
   if(Mod.Options==null||s.Focused||input.mouseOverUI||input.overlayActive||input.hasInputFieldFocus||!Application.isFocused||Mouse.current==null||!(World.GetExistingSystemManaged<ToolSystem>()?.activeTool is DefaultToolSystem)){pressPlan=-2;return;}
-  var camera=World.GetExistingSystemManaged<CameraUpdateSystem>()?.activeCamera;if(camera==null)return;
+  var camera=World.GetExistingSystemManaged<CameraUpdateSystem>()?.activeCamera;if(camera==null){pressPlan=-2;return;}
   var ray=camera.ScreenPointToRay(Mouse.current.position.ReadValue());double smallest=double.MaxValue;
   foreach(int index in s.NearbyPlans(ray,Mod.Options.ViewDistance)){var plan=s.Saved[index];if(!Mod.Options.ShowSaved&&!s.IsBuilt(plan)||plan.Shapes.Count==0||plan.Info.Number==s.EditingPlan&&s.Open)continue;
    float height=plan.Shapes[0].A.y;if(!new Plane(Vector3.up,new Vector3(0,height,0)).Raycast(ray,out float distance)||distance>Mod.Options.ViewDistance)continue;
@@ -48,7 +48,7 @@ public partial class PlanSelection:GameSystemBase {
    for(int i=0;i<4;i++){var sample=ray.GetPoint(distance);var p=new Unity.Mathematics.float3(sample.x,sample.y,sample.z);float ground=Game.Simulation.TerrainUtils.SampleHeight(ref terrain,p);if(!Unity.Mathematics.math.isfinite(ground)||Mathf.Abs(ray.direction.y)<.05f)break;float next=(ground-ray.origin.y)/ray.direction.y;if(next<0||next>Mod.Options.ViewDistance)break;distance=next;}
    var position=ray.GetPoint(distance);var point=new Point(position.x,position.z);
    var boundary=plan.HitBoundary;
-   if(boundary.Count>=3&&Layout.Inside(point,boundary)&&!(plan.Summary?.Exclusions?.Exists(z=>z.Kind==5&&Layout.Inside(point,z.Points))??false)&&plan.Info.Area<smallest){smallest=plan.Info.Area;s.HoverPlan=plan.Info.Number;}
+   if(boundary.Count>=3&&Layout.Inside(point,boundary)&&!(plan.Summary?.Exclusions?.Exists(z=>z?.Kind==5&&z.Points!=null&&Layout.Inside(point,z.Points))??false)&&plan.Info.Area<smallest){smallest=plan.Info.Area;s.HoverPlan=plan.Info.Number;}
   }
   if(Mouse.current.leftButton.wasPressedThisFrame){pressPosition=Mouse.current.position.ReadValue();pressPlan=s.HoverPlan;}
   if(Mouse.current.leftButton.wasReleasedThisFrame&&Vector2.Distance(pressPosition,Mouse.current.position.ReadValue())<5&&pressPlan==s.HoverPlan){var selected=World.GetExistingSystemManaged<ToolSystem>()?.selected??Unity.Entities.Entity.Null;if(selected!=Unity.Entities.Entity.Null){if(s.SelectedPlan>=0){s.SelectedPlan=-1;s.Focused=false;s.Revision++;}return;}if(s.HoverPlan>=0)s.Request("inspectPlan",s.HoverPlan.ToString());else if(s.SelectedPlan>=0)s.Request("closeInspector");}

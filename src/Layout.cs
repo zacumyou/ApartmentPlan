@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 namespace ApartmentPlan {
 public static class PlanLimits {
- public const int Parcels=4800,TotalShapes=48000,SavedPlans=256,Zones=32,Roads=64;
+ public const int Parcels=4800,TotalShapes=48000,SavedPlans=256,Zones=32,Roads=64,NativeCourses=1500;
 }
 public sealed class PlanLimitException:ArgumentException {
  public readonly string Status;public readonly double Current,Maximum;
@@ -71,12 +71,13 @@ public static class AssetChoice {
 }
 public sealed class LayoutOptions {
  public TowerRules TowerRules=new TowerRules();public double TowerTurnWidth=4;
- public bool Tower,TowerFacility,TowerEntrancePaving=true;public int TowerTurnStyle=2;public Asset TowerParking;public string TowerSurface="Tiles Surface 01",TowerEntranceSurface="Pavement Surface 01";
+ public bool Tower,TowerFacility,TowerEntrancePaving=true;public int TowerTurnStyle=2;public bool TowerWithoutParking;public Asset TowerParking;public string TowerSurface="Tiles Surface 01",TowerEntranceSurface="Pavement Surface 01";
  public bool Villa,VillaMesh=true,VillaFollowBoundary=true,VillaCentralRoad=true;
- public List<PlanRoute> VillaExistingRoads=new List<PlanRoute>();public double VillaGap=0,VillaReduction=3,VillaMainSpacing=120,VillaBoundary=2,VillaSetback=0;
+ public List<PlanRoute> VillaExistingRoads=new List<PlanRoute>();public double VillaBoundaryOverflow,VillaRoadOverlap,VillaGap=0,VillaReduction=3,VillaMainSpacing=120,VillaBoundary=2,VillaSetback=0;
  public double VillaFrontageReach=4;
  public int VillaRows=2,VillaMaxBuildings=500;
  public List<VillaConnection> VillaConnections=new List<VillaConnection>();
+ internal LayoutVariation Variation;
  internal PlanningObservation Observation {get;set;}
  internal LayoutFunctionTiming FunctionTiming {get;set;}
  internal Action<string,long> Timing {get;set;}
@@ -96,7 +97,7 @@ public sealed class LayoutOptions {
  public int MainRoadCornerMode=0;
  public bool AllowMainTJunctions=true;
  // 0 existing mix, 1 horizontal bars, 2 vertical bars, 3 both bar axes without courts.
- public int BuildingPattern;
+ public int BuildingPattern,SlabAngle;
  public double ParallelGap=24,MainParkingSetback=4,MainCurveRadius=16;public bool MixedDirections=true;
  public double BayWidth=2.5,BayDepth=5,ParkingAisle=6,Walkway=3;
  public bool WideSlabParking=true;public double SurfaceParkingShare=.4,ParkingIsland=0;public int MaxParkingAisles=3;
@@ -107,6 +108,7 @@ public sealed class LayoutOptions {
  public int MaxParcels=PlanLimits.Parcels;
 }
 public sealed class Plan {
+ [Newtonsoft.Json.JsonIgnore] internal LayoutVariation.Centres PreviousCentres;
  [Newtonsoft.Json.JsonIgnore] internal Dictionary<string,int> Planning;
  public List<ConstructionCourse> AdditionCourses;
  public int TowerAlgorithmVersion;
@@ -116,7 +118,7 @@ public sealed class Plan {
  public int VillaPedestrianWarnings;
  // Existing villa streets are references. Only ConstructionRoutes are added to the city.
  public bool ReferenceStreetsOnly()=>VillaExistingRoadsOnly&&ConstructionRoutes.Count==0;
- public bool Villa;public bool VillaExistingRoadsOnly;public double VillaExistingRoadLength,VillaRoadDensity;public bool VillaThrough;public int VillaEmptyBlocks;public List<Point> VillaRoots=new List<Point>();public List<Point> VillaRejectedConnections=new List<Point>();
+ public bool Villa;public double VillaRoadOverlap;public bool VillaExistingRoadsOnly;public double VillaExistingRoadLength,VillaRoadDensity;public bool VillaThrough;public int VillaEmptyBlocks;public List<Point> VillaRoots=new List<Point>();public List<Point> VillaRejectedConnections=new List<Point>();
  public List<Parcel> PavementPads=new List<Parcel>();
  public List<Parcel> GrassPockets=new List<Parcel>();
  public Dictionary<string,long> LayoutTimings=new Dictionary<string,long>();
@@ -147,6 +149,15 @@ public sealed class PlanRoute {
 public static class Layout {
  const double E=.0001;
  public static double Cross(Point a,Point b)=>a.X*b.Y-a.Y*b.X;
+ // A boundary touch can change sign under a world-to-site rotation. Compare
+ // signed distances on both axes before treating it as an interior crossing.
+ internal static bool ProperCrossing(Point a,Point b,Point c,Point d){
+  var ab=b-a;var cd=d-c;
+  double x=Cross(ab,c-a),y=Cross(ab,d-a);
+  if(x*y>=-1e-8)return false;
+  double z=Cross(cd,a-c),w=Cross(cd,b-c);
+  return z*w< -1e-8&&Math.Min(Math.Abs(x),Math.Abs(y))>1e-8*ab.Length&&Math.Min(Math.Abs(z),Math.Abs(w))>1e-8*cd.Length;
+ }
  public static double SignedArea(IList<Point> p){double a=0;for(int i=0;i<p.Count;i++)a+=Cross(p[i],p[(i+1)%p.Count]);return a*.5;}
  static bool On(Point p,Point a,Point b)=>Math.Abs(Cross(b-a,p-a))<E&&p.X>=Math.Min(a.X,b.X)-E&&p.X<=Math.Max(a.X,b.X)+E&&p.Y>=Math.Min(a.Y,b.Y)-E&&p.Y<=Math.Max(a.Y,b.Y)+E;
  static bool Intersects(Point a,Point b,Point c,Point d){double x=Cross(b-a,c-a),y=Cross(b-a,d-a),z=Cross(d-c,a-c),w=Cross(d-c,b-c);return x*y<0&&z*w<0||On(c,a,b)||On(d,a,b)||On(a,c,d)||On(b,c,d);}
@@ -157,8 +168,9 @@ public static class Layout {
   }
   for(int i=0;i<p.Count-2;i++)if(Intersects(last,next,p[i],p[i+1]))return false;return true;}
  public static bool ValidOpen(IList<Point> p){var accepted=new List<Point>();foreach(var point in p){if(!CanAppend(accepted,point))return false;accepted.Add(point);}return true;}
- public static bool Valid(IList<Point> p){if(p.Count<3||p.Count>128||p.Any(v=>double.IsNaN(v.X)||double.IsNaN(v.Y)||double.IsInfinity(v.X)||double.IsInfinity(v.Y)))return false;
-  for(int i=0;i<p.Count;i++){if((p[i]-p[(i+1)%p.Count]).Length<1)return false;for(int j=i+1;j<p.Count;j++){if(j==i+1||i==0&&j==p.Count-1)continue;if(Intersects(p[i],p[(i+1)%p.Count],p[j],p[(j+1)%p.Count]))return false;}}return Math.Abs(SignedArea(p))>=100;
+ public static bool Valid(IList<Point> p)=>Valid(p,100);
+ internal static bool Valid(IList<Point> p,double minimumArea){if(p.Count<3||p.Count>128||p.Any(v=>double.IsNaN(v.X)||double.IsNaN(v.Y)||double.IsInfinity(v.X)||double.IsInfinity(v.Y)))return false;
+  for(int i=0;i<p.Count;i++){if((p[i]-p[(i+1)%p.Count]).Length<1)return false;for(int j=i+1;j<p.Count;j++){if(j==i+1||i==0&&j==p.Count-1)continue;if(Intersects(p[i],p[(i+1)%p.Count],p[j],p[(j+1)%p.Count]))return false;}}return Math.Abs(SignedArea(p))>=minimumArea;
  }
  public static bool Inside(Point p,IList<Point> poly){bool inside=false;for(int i=0,j=poly.Count-1;i<poly.Count;j=i++){var a=poly[j];var b=poly[i];if(p.Y<Math.Min(a.Y,b.Y)-E||p.Y>Math.Max(a.Y,b.Y)+E)continue;if(On(p,a,b))return true;if((a.Y>p.Y)!=(b.Y>p.Y)&&p.X<(b.X-a.X)*(p.Y-a.Y)/(b.Y-a.Y)+a.X)inside=!inside;}return inside;}
  public static bool Contains(Parcel r,IList<Point> p){var c=r.Corners;if(c.Any(v=>!Inside(v,p)))return false;

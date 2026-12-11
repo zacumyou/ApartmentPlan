@@ -30,7 +30,9 @@ static class FrontageReportTests {
   details.Clear();if(FrontageNetwork.Missing(p,new[]{asset},4,0,details,evidence:evidence)!=0||details.Count!=0)throw new Exception("Connected frontage incorrectly rejected");
   if(evidence.Count!=0)throw new Exception("stale evidence");
   p.Routes[1].Points[1]=new Point(30,22);details.Clear();
-  if(FrontageNetwork.Missing(p,new[]{asset},4,0,details,evidence:evidence)!=1||!details.Single().Contains("reason=frontage-coverage"))throw new Exception("Short frontage reason missing");
+  if(FrontageNetwork.Missing(p,new[]{asset},4,0,details,evidence:evidence)!=0||evidence.Count!=0)throw new Exception("road reaching frontage centre incorrectly rejected");
+  p.Routes[1].Points[1]=new Point(15,22);p.Routes[2].Points[2]=new Point(10,22);p.Routes[1].Points[0]=new Point(10,22);details.Clear();
+  if(FrontageNetwork.Missing(p,new[]{asset},4,0,details,evidence:evidence)!=1||!details.Single().Contains("reason=frontage-coverage"))throw new Exception("Short frontage reason missing "+string.Join(" ",details));
   if(evidence.Single()["reason"]!=14||evidence[0]["coverageCm"]>=evidence[0]["widthCm"])throw new Exception("numeric coverage evidence");
   Console.WriteLine("PASS frontage diagnostics distinguish disconnected, connected and short coverage without suppressing rejection");
  }

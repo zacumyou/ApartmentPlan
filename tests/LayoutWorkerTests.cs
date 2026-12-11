@@ -6,6 +6,10 @@ static class LayoutWorkerTests {
   var delay=new LayoutDebounce();delay.Schedule(0);delay.Schedule(.6);
   if(delay.Take(1)||delay.Take(1.59)||!delay.Take(1.61)||delay.Take(2))throw new Exception("debounce must execute once after last change");
   delay.Schedule(3);delay.Cancel();if(delay.Take(5))throw new Exception("cancelled debounce executed");
+  delay.Schedule(6);
+  if(delay.Take(7.1,true)||!delay.Pending||!delay.Take(7.2)||delay.Take(7.3))throw new Exception("drag must suspend calculation and resume once on cancel");
+  delay.Schedule(8);if(delay.Take(10,true))throw new Exception("intermediate boundary submitted");
+  delay.Schedule(10);if(delay.Take(10.1)||!delay.Take(11))throw new Exception("commit must replace pending boundary");
   Console.WriteLine("PASS burst coalescing / deadline reset / single execution / cancellation");
 
   var work=new LatestLayoutWork<int>();using(var started=new ManualResetEventSlim())using(var release=new ManualResetEventSlim()){

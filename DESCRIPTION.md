@@ -21,8 +21,8 @@ The mod follows your game language. To choose any language above, open **Options
 ### 시작하기
 
 1. 아래 필수 모드 4개를 Apartment Plan과 같은 플레이셋에서 켭니다.
-2. 게임 화면 오른쪽 위에서 Apartment Plan을 열고 단지 유형을 고릅니다. 지도에서 구역 경계를 그린 뒤 경계선을 클릭해 입구를 지정합니다.
-3. 사용할 건물을 선택하고 배치 미리보기를 엽니다. 건물 사이가 너무 좁다면 배치 조건에서 간격을 바꿔 보세요. 세부 조절에 마우스를 올리면 값에 따라 무엇이 달라지는지 그림으로 볼 수 있습니다.
+2. 게임 화면 오른쪽 위에서 Apartment Plan을 열고 단지 유형을 고릅니다. 다각형·브러시·채우기 툴로 구역을 잡은 뒤 경계에서 입구를 지정합니다.
+3. 필지 크기·패키지·출처로 건물을 찾아 선택한 뒤 **계획도 계산**을 누릅니다. 건물 사이가 너무 좁다면 배치 조건에서 간격을 바꿔 보세요. 세부 조절에 마우스를 올리면 값에 따라 무엇이 달라지는지 그림으로 볼 수 있습니다.
 4. 배치가 마음에 들면 실제 건설 미리보기를 열고 건설을 확정합니다.
 
 **필수 모드**  
@@ -73,8 +73,8 @@ Confirm placement in the construction preview to build. To keep a plan, select t
 ### Getting started
 
 1. Enable the four required mods below in the same playset as Apartment Plan.
-2. Open Apartment Plan at the top right of the game screen and choose a housing type. Draw the boundary on the map, then click its edge to place an entrance.
-3. Choose your buildings and preview the layout. Adjust the spacing if the buildings are too close together. Hover over a slider in the detailed settings to compare two examples.
+2. Open Apartment Plan at the top right of the game screen and choose a housing type. Draw a polygon, paint with the brush, or use the fill tool, then click the boundary to place an entrance.
+3. Filter buildings by lot size, pack or source, select the ones you want and choose **Calculate plan**. Adjust the spacing if the buildings are too close together. Hover over a slider in the detailed settings to compare two examples.
 4. When you like the layout, open the construction preview and confirm construction.
 
 **Required mods**  
@@ -113,5 +113,3 @@ A limited diagnostic summary is sent to the developer's site database only after
 [Source and issue reports](https://github.com/zacumyou/ApartmentPlan)
 
 [Paradox Mods](https://mods.paradoxplaza.com/mods/165052/Windows) · [Discussion / 피드백](https://forum.paradoxplaza.com/forum/threads/mod-alpha-apartment-plan-apartment-complexes-discussion-feedback.1947195/)
-
-

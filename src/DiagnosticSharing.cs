@@ -22,7 +22,7 @@ public partial class PlanSystem {
  const string ReportEndpoint="https://chosho.mycafe24.com/ap-report/submit.php";
  string diagnosticShareStatus="AP.ShareDiagnostics",pendingReport;
  bool diagnosticShareDialog,diagnosticShareDisposed;
- int diagnosticShareGeneration;
+ int diagnosticShareGeneration,diagnosticTaskGeneration;
  Task<string> diagnosticShareTask;
  CancellationTokenSource diagnosticShareCancel;
  DateTime diagnosticShareNext;
@@ -80,7 +80,7 @@ public partial class PlanSystem {
   if(parts[1]!="0"||payload==null){Revision++;return;}
   diagnosticShareNext=DateTime.UtcNow.AddSeconds(60);diagnosticShareStatus="AP.ShareSending";
   diagnosticShareCancel=new CancellationTokenSource();
-  diagnosticShareTask=SendDiagnostic(payload,diagnosticShareCancel.Token);Revision++;
+  diagnosticTaskGeneration=generation;diagnosticShareTask=SendDiagnostic(payload,diagnosticShareCancel.Token);Revision++;
  }
  static async Task<string> SendDiagnostic(string payload,CancellationToken token){
   try{
@@ -98,13 +98,17 @@ public partial class PlanSystem {
    }
   }catch{return "AP.ShareFailed";}
  }
+ internal void ResetDiagnosticSharing(){
+  diagnosticShareGeneration++;diagnosticShareDialog=false;pendingReport=null;diagnosticShareStatus="AP.ShareDiagnostics";
+  diagnosticShareCancel?.Cancel();
+ }
  void PollDiagnosticSharing(){
   if(diagnosticShareTask==null||!diagnosticShareTask.IsCompleted)return;
-  diagnosticShareStatus=diagnosticShareTask.Status==TaskStatus.RanToCompletion?diagnosticShareTask.Result:"AP.ShareFailed";
+  if(diagnosticShareGeneration==diagnosticTaskGeneration)diagnosticShareStatus=diagnosticShareTask.Status==TaskStatus.RanToCompletion?diagnosticShareTask.Result:"AP.ShareFailed";
   diagnosticShareTask=null;diagnosticShareCancel?.Dispose();diagnosticShareCancel=null;Revision++;
  }
  protected override void OnDestroy(){
-  diagnosticShareDisposed=true;diagnosticShareGeneration++;pendingReport=null;
+  CancelLayout();diagnosticShareDisposed=true;diagnosticShareGeneration++;pendingReport=null;
   diagnosticShareCancel?.Cancel();diagnosticShareCancel?.Dispose();base.OnDestroy();
  }
 }

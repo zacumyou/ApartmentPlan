@@ -1,4 +1,4 @@
-# Apartment Plan 0.1.195
+# Apartment Plan 0.1.228
 
 ## 지원 언어 · Supported languages (22)
 
@@ -15,6 +15,22 @@ The mod follows your game language. To choose any language above, open **Options
 미리보기를 확인하고 배치를 확정하면 단지가 건설됩니다. 보관하려면 단지 상세 화면에서 **계획도 저장**을 누르세요. 직접 저장한 계획도는 도시마다 256개까지 보관할 수 있습니다. 목록에 추가하지 않은 단지도 지도에서 선택해 수정하거나 전체 철거할 수 있습니다.
 
 필수 모드 / Requirements: AP Invisible Road Pack (165049), CS KR Parking Pack (149013), Anarchy (74604), [CS KR Underground Parking Lot](https://mods.paradoxplaza.com/mods/167777/Windows) (167777).
+
+## 0.1.228
+
+**한국어**
+
+- 구역과 입구를 다듬은 뒤 **계획도 계산**을 누르면 배치를 계산합니다. 판상형과 탑상형을 오가도 그리던 구역과 입구가 유지됩니다.
+- 다각형을 직접 그리거나 브러시와 채우기 툴로 구역을 잡을 수 있습니다. 판상형은 배치 각도를 1°씩 바꿀 수 있고, 건물은 필지 크기·패키지·출처로 찾아볼 수 있습니다.
+- 내부 도로를 새로 만드는 탑상형·빌라에서 건설 전 미리보기에 건물을 함께 표시하도록 수정했습니다. 탑상형은 주차장 없이도 배치할 수 있습니다.
+- 빌라가 기존 도로를 따라 빈자리를 더 촘촘히 채웁니다. 다른 배치가 보고 싶으면 같은 구역에서 **다른 배치**를 눌러 비교할 수 있습니다.
+
+**English**
+
+- Shape the site and place its entrances, then select **Calculate plan**. Switching between slab and tower apartments keeps the boundary and entrances you have drawn.
+- Draw a polygon, paint with the brush, or use the fill tool to select a site. Rotate a slab layout in 1° steps and filter buildings by lot size, pack and source.
+- The construction preview now includes buildings for tower and villa layouts that add internal roads. Tower layouts can also be planned without a parking facility.
+- Villas make better use of gaps along existing streets. Try another layout on the same site to compare arrangements.
 
 ## 0.1.79 AP 성장형 건물 보호
 

@@ -22,7 +22,7 @@ public partial class PlanSystem {
   object value;return stored.Edit.Settings!=null&&stored.Edit.Settings.TryGetValue(use=="main"?"MainNetwork":"AisleNetwork",out value)?Convert.ToString(value):"";
  }
  void ScanRoadMigration(){
-  ClearRoadMigration();var stored=SelectedStored;if(stored==null)return;migrationPlan=stored.Info.Number;
+  ClearRoadMigration();var stored=SelectedStored;if(stored==null||stored.Released)return;migrationPlan=stored.Info.Number;
   var ready=World.GetOrCreateSystemManaged<InvisibleRoadPrefabs>();if(!ready.Available){migrationStatus=ready.UnavailableStatus;Trace.Event("invisibleRoad.migration.unavailable",ready.Diagnostic());return;}
   var courses=stored.Edit?.Draft==null?new List<ConstructionCourse>():ConstructionCurves.Create(stored.Edit.Draft);
   foreach(var e in OwnedObjects(stored)){
@@ -41,7 +41,7 @@ public partial class PlanSystem {
   Trace.Event("invisibleRoad.migration.scan","plan="+migrationPlan+" candidates="+roadMigration.Count+" skipped="+migrationSkipped);
  }
  void ApplyRoadMigration(){
-  var stored=SelectedStored;if(stored==null||stored.Info.Number!=migrationPlan||roadMigration.Count==0||NativeBusy||LayoutPending)return;
+  var stored=SelectedStored;if(stored==null||stored.Released||stored.Info.Number!=migrationPlan||roadMigration.Count==0||NativeBusy||LayoutPending)return;
   var owned=new HashSet<Entity>(OwnedObjects(stored));var ready=World.GetOrCreateSystemManaged<InvisibleRoadPrefabs>();
   foreach(var r in roadMigration){
    if(!owned.Contains(r.Edge)||!EntityManager.HasComponent<Game.Net.Edge>(r.Edge)||!EntityManager.HasComponent<Game.Net.Curve>(r.Edge)||!EntityManager.HasComponent<PrefabRef>(r.Edge)||EntityManager.GetComponentData<PrefabRef>(r.Edge).m_Prefab!=r.Before||!ready.IsReady(MigrationName(r.After))||!CompoundRoadPolicy.Follows(MigrationCurve(EntityManager.GetComponentData<Game.Net.Curve>(r.Edge).m_Bezier),new[]{r.Curve},.01)){roadMigration.Clear();migrationStatus="AP.MigrationStale";return;}

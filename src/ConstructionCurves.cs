@@ -48,7 +48,17 @@ public static class ConstructionCurves {
    foreach(var edge in matches)edges.Remove(edge);
   }
   // Keep the graph's shared positions, not independently projected curve positions.
-  Point Snap(Point p){var near=nodes.OrderBy(q=>(q-p).Length).FirstOrDefault();return (near-p).Length<.1?near:p;}
+  // Keep the first nearest point at a tie. A full sort per curve end
+  // allocates even when there is no nearby node.
+  Point Snap(Point p){
+   var near=p;double best=.1*.1;
+   foreach(var q in nodes){
+    double dx=q.X-p.X,dy=q.Y-p.Y,d2=dx*dx+dy*dy;
+    if(d2>=best)continue;
+    near=q;best=d2;if(best==0)break;
+   }
+   return near;
+  }
   foreach(var course in result){var c=course.Curve;var a=Snap(c.A);var b=Snap(c.D);c.B=c.B+(a-c.A);c.C=c.C+(b-c.D);c.A=a;c.D=b;}
   result.AddRange(edges.Select(e=>new ConstructionCourse{Use=e.Use,Width=e.Width,Curve=new PlanBezier{A=e.A,B=e.A+(e.B-e.A)*(1.0/3),C=e.A+(e.B-e.A)*(2.0/3),D=e.B}}));SimplifyVillaNodes(result);TowerConstruction.MergeCloseJunctions(result,false,plan.Villa||plan.Tower?null:plan);return WalkRoadClearance.Apply(result,plan.Tower?plan.TowerWalkGap:WalkRoadClearance.Gap);
  }

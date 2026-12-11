@@ -15,20 +15,20 @@ public partial class PlanSystem {
  internal bool ToggleVillaConnection(Point point){
   if(!Villa||NativeCommitted)return false;
   var gate=VillaConnections.OrderBy(c=>(c.Boundary-point).Length).FirstOrDefault();if(gate==null||(gate.Boundary-point).Length>8)return false;
-  entranceRedo.Clear();gate.Disabled=!gate.Disabled;SyncVillaEntrances();Rebuild();Revision++;return true;
+  entranceRedo.Clear();gate.Disabled=!gate.Disabled;SyncVillaEntrances();SiteChanged();Revision++;return true;
  }
  void SyncVillaEntrances(){Entrances.Clear();Entrances.AddRange(VillaConnections.Where(c=>!c.Disabled).Select(c=>c.Boundary));Entrance=Entrances.Count>0?(Point?)Entrances[0]:Boundary.Count>0?(Point?)Boundary[0]:null;}
  void UndoVillaEntrance(){
   var last=VillaConnections.LastOrDefault(c=>!c.Disabled);if(last==null)return;
   if(last.Manual)VillaConnections.Remove(last);else last.Disabled=true;
-  SyncVillaEntrances();Rebuild();
+  SyncVillaEntrances();SiteChanged();
  }
  void AddVillaConnection(Point point){
   if(NativeCommitted||!Layout.Valid(Boundary))return;
   var edge=SiteFrame.Nearest(Boundary,point,out _);
   if((edge-point).Length>16){Status="AP.EntranceFit";Revision++;return;}
   var old=VillaConnections.FirstOrDefault(c=>(c.Boundary-edge).Length<5);
-  if(old!=null){if(old.Disabled){old.Disabled=false;SyncVillaEntrances();Rebuild();}else Status="AP.ExistingEntrance";Revision++;return;}
+  if(old!=null){if(old.Disabled){old.Disabled=false;SyncVillaEntrances();SiteChanged();}else Status="AP.ExistingEntrance";Revision++;return;}
   DetectVillaConnections(edge);Revision++;
  }
  // Read native entities on the game thread; only immutable geometry reaches the worker.
@@ -85,6 +85,7 @@ public partial class PlanSystem {
  void DetectVillaConnections(Point? requested=null){
   entranceRedo.Clear();
   if(!Villa||!Layout.Valid(Boundary))return;
+  if(!requested.HasValue)villaBoundaryDirty=false;
   var previous=VillaConnections.ToArray();var offered=new List<VillaConnection>();
   if(!requested.HasValue){VillaConnections.Clear();VillaConnections.AddRange(previous.Where(c=>c.Manual&&TowerGeometry.Distance(c.Boundary,Boundary)<.1));}
   var bounds=new Bounds2(new float2((float)Boundary.Min(p=>p.X)-64,(float)Boundary.Min(p=>p.Y)-64),new float2((float)Boundary.Max(p=>p.X)+64,(float)Boundary.Max(p=>p.Y)+64));
@@ -133,7 +134,7 @@ public partial class PlanSystem {
    if(chosen==null){Status="AP.Villa.NoNearbyRoad";return;}
    var duplicate=VillaConnections.FirstOrDefault(c=>(c.Boundary-chosen.Boundary).Length<5);
    if(duplicate!=null)duplicate.Disabled=false;else{chosen.Disabled=false;VillaConnections.Add(chosen);}
-   SyncVillaEntrances();Trace.Event("villa.connection.manual","count="+VillaConnections.Count+" side="+chosen.Side);Rebuild();return;
+   SyncVillaEntrances();Trace.Event("villa.connection.manual","count="+VillaConnections.Count+" side="+chosen.Side);SiteChanged();return;
   }
   VillaConnections.Sort((a,b)=>b.Junction.CompareTo(a.Junction));SyncVillaEntrances();
  }
@@ -148,14 +149,18 @@ public partial class PlanSystem {
   }
   if(!command.StartsWith("villa",StringComparison.Ordinal))return false;
   if(!Villa||NativeCommitted)return true;
-  if(command=="villaDetect"){DetectVillaConnections();Rebuild();return true;}
-  if(command=="villaToggle"&&int.TryParse(value,out int i)&&i>=0&&i<VillaConnections.Count){VillaConnections[i].Disabled=!VillaConnections[i].Disabled;SyncVillaEntrances();Rebuild();return true;}
+  if(command=="villaDetect"){DetectVillaConnections();SiteChanged();return true;}
+  if(command=="villaToggle"&&int.TryParse(value,out int i)&&i>=0&&i<VillaConnections.Count){VillaConnections[i].Disabled=!VillaConnections[i].Disabled;SyncVillaEntrances();SiteChanged();return true;}
   if(command=="villaSelect"){foreach(var a in Assets.Where(VillaLayout.Candidate))Selected.Add(a.Id);Rebuild();return true;}
   if(command=="villaCentralRoad")Mod.Options.VillaCentralRoad=!Mod.Options.VillaCentralRoad;
   else if(command=="villaFollowBoundary")Mod.Options.VillaFollowBoundary=!Mod.Options.VillaFollowBoundary;
   else if(command=="villaMesh")Mod.Options.VillaMesh=!Mod.Options.VillaMesh;
   else if(double.TryParse(value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double n)&&!double.IsNaN(n)&&!double.IsInfinity(n)){
-   switch(command){case "villaGap":Mod.Options.VillaGap=(float)Math.Max(-6,Math.Min(6,n));break;case "villaReduction":Mod.Options.VillaReduction=(float)Math.Max(0,Math.Min(6,n));break;case "villaMainSpacing":Mod.Options.VillaMainSpacing=(int)Math.Max(60,Math.Min(300,n));break;case "villaRows":Mod.Options.VillaRows=(int)Math.Max(1,Math.Min(2,n));break;case "villaBoundary":Mod.Options.VillaBoundary=(float)Math.Max(0,Math.Min(12,n));break;case "villaSetback":Mod.Options.VillaSetback=(float)Math.Max(0,Math.Min(6,n));break;case "villaMaxBuildings":Mod.Options.VillaMaxBuildings=(int)Math.Max(10,Math.Min(1000,n));break;case "villaConnectionDistance":Mod.Options.VillaConnectionDistance=(float)Math.Max(1,Math.Min(8,n));DetectVillaConnections();break;}
+   switch(command){
+    case "villaBoundaryOverflow":Mod.Options.VillaBoundaryOverflow=(float)VillaGeometry.Overflow(n);break;
+    case "villaRoadOverlap":
+     Mod.Options.VillaRoadOverlap=(float)Math.Round(Math.Max(0,Math.Min(3,n)),1,MidpointRounding.AwayFromZero);break;
+    case "villaGap":Mod.Options.VillaGap=(float)Math.Max(-6,Math.Min(6,n));break;case "villaReduction":Mod.Options.VillaReduction=(float)Math.Max(0,Math.Min(6,n));break;case "villaMainSpacing":Mod.Options.VillaMainSpacing=(int)Math.Max(60,Math.Min(300,n));break;case "villaRows":Mod.Options.VillaRows=(int)Math.Max(1,Math.Min(2,n));break;case "villaBoundary":Mod.Options.VillaBoundary=(float)Math.Max(0,Math.Min(12,n));break;case "villaSetback":Mod.Options.VillaSetback=(float)Math.Max(0,Math.Min(6,n));break;case "villaMaxBuildings":Mod.Options.VillaMaxBuildings=(int)Math.Max(10,Math.Min(1000,n));break;case "villaConnectionDistance":Mod.Options.VillaConnectionDistance=(float)Math.Max(1,Math.Min(8,n));DetectVillaConnections();break;}
   }
   Mod.Options.ApplyAndSave();Rebuild();return true;
  }

@@ -13,7 +13,7 @@ public partial class PlanSystem {
   closePlanDialog=false;if(parts[1]!="0")return;
   CancelCompoundReplacement();Exit();RestoreCompoundDraft();CancelLayout();LayoutOutdated=false;
   LandscapeOpen=false;Open=false;SelectedPlan=EditingPlan=-1;NativeCommitted=false;NativeAuditAvailable=false;
-  Boundary.Clear();Entrances.Clear();Entrance=null;Zones.Clear();ZonePoints.Clear();Ramps.Clear();ClearRoadEdit();VillaConnections.Clear();
+  Brush=null;Boundary.Clear();Entrances.Clear();Entrance=null;Zones.Clear();ZonePoints.Clear();Ramps.Clear();ClearRoadEdit();VillaConnections.Clear();
   Draft=null;Preview.Clear();Mode="boundary";Revision++;
  }
 }

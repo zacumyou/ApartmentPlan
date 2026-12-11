@@ -9,6 +9,22 @@ static class VillaTests {
   var boundary=new[]{new Point(0,0),new Point(200,0),new Point(200,160),new Point(0,160)};
   var assets=new[]{new Asset{Id="CSKR test",Width=16,Depth=16,Homes=6,Height=9}};
   PlanRoute Road(Point a,Point b,double width)=>new PlanRoute{Use="aisle",Width=width,Points=new List<Point>{a,b},Curves=new List<PlanBezier>{new PlanBezier{A=a,B=a+(b-a)*(1d/3),C=a+(b-a)*(2d/3),D=b}}};
+  if(new LayoutOptions().VillaBoundaryOverflow!=0||VillaGeometry.Overflow(-1)!=0||VillaGeometry.Overflow(4.2)!=4||VillaGeometry.Overflow(.16)!=.2)throw new Exception("Villa overflow settings");
+  var relaxed=new VillaGeometry.LotBoundary(boundary,1);
+  Point[] Lot(double x,double y)=>VillaGeometry.Box(new Point(x,y),new Point(0,1),16,16);
+  if(!relaxed.Fits(Lot(7,20))||relaxed.Fits(Lot(6.9,20))||relaxed.Fits(Lot(7.2,7.2))||!relaxed.Fits(Lot(7.4,7.4)))throw new Exception("Villa overhang must follow actual corner distance");
+  var notch=new[]{new Point(0,0),new Point(40,0),new Point(40,40),new Point(22,40),new Point(22,26),new Point(18,26),new Point(18,40),new Point(0,40)};
+  if(new VillaGeometry.LotBoundary(notch,1).Fits(Lot(20,31)))throw new Exception("Narrow notch bridged");
+  var compact=new LayoutOptions{VillaMesh=true};
+  var catalogVilla=new Asset{Width=16,Depth=16,GeometryWidth=15.600000381469727,GeometryDepth=15.6};
+  var oversized=new Asset{Width=16,Depth=16,GeometryWidth=20,GeometryDepth=19};
+  for(int half=0;half<=12;half++){
+   compact.VillaGap=-half*.5;
+   if(VillaLayout.StreetWidth(catalogVilla,compact)!=16+compact.VillaGap||
+      VillaLayout.StreetWidth(oversized,compact)!=16+compact.VillaGap||
+      VillaLayout.StreetWidth(assets[0],compact)!=16+compact.VillaGap)
+    throw new Exception("Villa street pitch ignored clearance "+compact.VillaGap);
+  }
   var existing=new List<PlanRoute>{Road(new Point(-20,40),new Point(220,40),8),Road(new Point(100,-20),new Point(100,180),12),Road(new Point(-20,120),new Point(220,120),8)};
   // Use the same sampling as the native snapshot, including curves across the boundary.
   foreach(var r in existing)r.Points=VillaGeometry.Sample(r.Curves[0],2);
@@ -36,7 +52,24 @@ static class VillaTests {
   var blockPlan=Layout.Generate(grid,new[]{new Point(120,0)},assets,gridOptions,null,null);
   var savedGrid=JsonConvert.DeserializeObject<Plan>(JsonConvert.SerializeObject(blockPlan));
   if(blockPlan.RequiredAccessFailures!=0||savedGrid.ReferenceStreetsOnly()||ConstructionCurves.Create(savedGrid).Count!=3||
-    savedGrid.Parcels.Count(r=>r.Kind==0)!=105)throw new Exception("Block alley construction or roundtrip failed: "+blockPlan.Diagnostics);
+    savedGrid.Parcels.Count(r=>r.Kind==0)!=108)throw new Exception("Block alley construction or roundtrip failed: "+blockPlan.Diagnostics);
+  var homes=blockPlan.Parcels.Where(h=>h.Kind==0).ToList();
+  for(int i=0;i<homes.Count;i++)for(int j=0;j<i;j++)
+   if(VillaGeometry.OverlapBoxes(homes[i].PlacementOutline,homes[j].PlacementOutline))throw new Exception("Refill overlapped another building");
+  foreach(var route in blockPlan.ConstructionRoutes){
+   var a=route.Points.First();var b=route.Points.Last();var t=VillaGeometry.Unit(b-a);
+   var strip=VillaGeometry.Box((a+b)*.5,new Point(-t.Y,t.X),(b-a).Length,route.Width);
+   if(homes.Any(h=>VillaGeometry.OverlapBoxes(strip,h.PlacementOutline)))throw new Exception("Refill crossed alley");
+  }
+  Console.WriteLine("PASS block alley refill, 108 homes, 3 alleys, no overlaps or missing access");
+  Point RotateGrid(Point q){double angle=37*Math.PI/180;return new Point(320+Math.Cos(angle)*q.X-Math.Sin(angle)*q.Y,-180+Math.Sin(angle)*q.X+Math.Cos(angle)*q.Y);}
+  var rotatedRoads=gridRoads.Select(r=>Road(RotateGrid(r.Points.First()),RotateGrid(r.Points.Last()),r.Width)).ToList();
+  foreach(var r in rotatedRoads)r.Points=VillaGeometry.Sample(r.Curves[0],2);
+  var rotatedGrid=Layout.Generate(grid.Select(RotateGrid).ToList(),new[]{RotateGrid(new Point(120,0))},assets,new LayoutOptions{Villa=true,VillaExistingRoads=rotatedRoads,ParkingAisle=8,Road=16},null,null);
+  if(rotatedGrid.RequiredAccessFailures!=0||rotatedGrid.Parcels.Count(h=>h.Kind==0)!=108||rotatedGrid.ConstructionRoutes.Count!=3)throw new Exception("Rotated block refill failed");
+  gridOptions.VillaMaxBuildings=106;
+  var limited=Layout.Generate(grid,new[]{new Point(120,0)},assets,gridOptions,null,null);
+  if(limited.RequiredAccessFailures!=0||limited.Parcels.Count(h=>h.Kind==0)>106)throw new Exception("Refill exceeded building limit");
   var gates=new List<VillaConnection>{new VillaConnection{Boundary=new Point(100,0),Road=new Point(100,-8),Tangent=new Point(1,0),Manual=true}};
   o=new LayoutOptions{Villa=true,VillaCentralRoad=false,VillaConnections=gates,ParkingAisle=8,Road=16};
   var alley=Layout.Generate(boundary,new[]{gates[0].Boundary},assets,o,null,null);
@@ -55,6 +88,14 @@ static class VillaTests {
   var fronted=Layout.Generate(block,new Point[0],assets,new LayoutOptions{Villa=true,VillaExistingRoads=streets},null,null);
   if(!fronted.VillaExistingRoadsOnly||fronted.Parcels.Count<8||fronted.RequiredAccessFailures!=0||ConstructionCurves.Create(fronted).Count!=0)throw new Exception("Perimeter street frontage failed");
   Console.WriteLine("PASS existing perimeter streets support buildings without new roads");
+  var exclude=new ManualZone{Kind=4,Points=new List<Point>{new Point(21,1),new Point(47,1),new Point(47,20),new Point(21,20)}};
+  var loose=Layout.Generate(block,new Point[0],assets,new LayoutOptions{Villa=true,VillaExistingRoads=streets,VillaBoundaryOverflow=4},null,new[]{exclude});
+  if(loose.RequiredAccessFailures!=0||!loose.Parcels.Any(h=>h.Kind==0))throw new Exception("Relaxed frontage failed");
+  foreach(var h in loose.Parcels.Where(h=>h.Kind==0)){
+   var footprint=VillaGeometry.Box(new Point(h.X+h.W/2,h.Y+h.D/2),h.PlacementForward.Value,h.W,h.D).Select(loose.World).ToArray();
+   if(VillaGeometry.Overlap(footprint,exclude.Points))throw new Exception("Relaxation crossed reservation");
+  }
+  Console.WriteLine("PASS villa overhang limits, diagonal corners, notch, reserved area and frontage");
   o.VillaCentralRoad=true;o.VillaExistingRoads.Clear();
   var single=Layout.Generate(boundary,new[]{gates[0].Boundary},assets,o,null,null);
   if(single.RequiredAccessFailures!=0||single.VillaThrough||!single.Parcels.Any(r=>r.Kind==0))throw new Exception("single entrance fallback blocked");
@@ -114,11 +155,43 @@ static class VillaTests {
   plan.Routes.Add(new PlanRoute{Use="aisle",Width=8,Points=path});
   var edges=ConstructionGraph.Create(plan);
   if(edges.Count!=3||edges.Count(e=>(e.A-path.Last()).Length<.001||(e.B-path.Last()).Length<.001)!=3)throw new Exception("Expected shared T node");
+  var split=new[]{new ConstructionEdge{A=new Point(-10,22),B=new Point(0,22)},new ConstructionEdge{A=new Point(0,22),B=new Point(10,22)}};
+  if(!VillaRoadRules.StraightEntrance(new Point(0,0),new Point(0,1),32,split,out var end)||Math.Abs(end.Y-22)>.001)throw new Exception("split crossing missed");
+  if(VillaRoadRules.StraightEntrance(new Point(0,0),new Point(0,1),20,split,out _))throw new Exception("extended beyond reach");
+  if(!VillaRoadRules.StraightEntrance(new Point(0,0),new Point(0,1),32,split.Append(street).ToList(),out end)||Math.Abs(end.Y-10)>.001)throw new Exception("skipped first crossing");
   var fold=new List<Point>{new Point(0,0),new Point(0,20),new Point(1,2)};
   if(VillaRoadRules.TrimEntrance(fold,Array.Empty<ConstructionEdge>()))throw new Exception("Accepted overlapping hairpin");
+  // Formerly took two turns of more than 130 degrees to reach the first cross street.
+  var site=new[]{new Point(0,0),new Point(160,0),new Point(160,142),new Point(0,160)};
+  var gate=new VillaConnection{Boundary=new Point(94,0),Road=new Point(94.8,-8),Tangent=new Point(1,.1),Manual=true};
+  foreach(double width in new[]{4d,8d}){
+   var options=new LayoutOptions{Villa=true,VillaMesh=true,VillaCentralRoad=false,VillaFollowBoundary=true,VillaConnections=new List<VillaConnection>{gate},ParkingAisle=width,Road=16,VillaRows=2,VillaBoundary=2};
+   var layout=Layout.Generate(site,new[]{gate.Boundary},new[]{new Asset{Id="CSKR test",Width=16,Depth=16,Homes=4,Height=12}},options,null,null);
+   var built=ConstructionCurves.Create(layout);
+   if(layout.RequiredAccessFailures!=0||built.Count==0||built.Any(e=>Math.Abs(e.Width-width)>.001))throw new Exception("Villa alley width mismatch");
+   var entrance=built.Single(e=>(e.Curve.A-gate.Road).Length<.01||(e.Curve.D-gate.Road).Length<.01);
+   var delta=entrance.Curve.D-entrance.Curve.A;
+   if(delta.Length<26||Math.Abs(SiteFrame.Dot(delta,gate.Tangent))>.01)throw new Exception("Unexpected entrance dogleg");
+  }
   Console.WriteLine(JsonConvert.SerializeObject(edges));
  }
+ static void InteriorStreetChords(){
+  var site=new[]{new Point(0,30),new Point(9,11),new Point(30,0),new Point(240,0),new Point(240,160),new Point(0,160)};
+  var allowed=VillaGeometry.BoundaryGrid(site,20,40,12,14,8);
+  var reserved=VillaGeometry.BoundaryGrid(site,20,40,12,14,8,0,(a,b,w)=>false);
+  if(allowed.Count!=reserved.Count)throw new Exception("Straightening changed grid divisions");
+  int straightened=0,retainedBends=0;
+  for(int i=0;i<allowed.Count;i+=12){
+   var a=reserved[i].A;var b=reserved[i+11].D;
+   if((allowed[i].A-a).Length>.001||(allowed[i+11].D-b).Length>.001)throw new Exception("Street lost its perimeter connection");
+   double Bend(List<PlanBezier> roads)=>roads.Skip(i).Take(12).SelectMany(c=>new[]{c.A,c.B,c.C,c.D}).Max(q=>(VillaGeometry.Nearest(q,a,b)-q).Length);
+   if(Bend(reserved)<.1)continue;
+   if(Bend(allowed)<.001)straightened++;else retainedBends++;
+  }
+  if(straightened==0||retainedBends==0)throw new Exception("Expected a straight internal street and a curved boundary street");
+ }
  public static void Run(){
+  InteriorStreetChords();
   var boundary=new[]{new Point(0,0),new Point(220,0),new Point(220,280),new Point(0,280)};
   var assets=new[]{new Asset{Id="CSKR test 2x2",Width=16,Depth=16,GeometryWidth=11,GeometryDepth=12,Height=9,Homes=6}};
   var gates=new List<VillaConnection>{new VillaConnection{Tangent=new Point(1,0),Arms=new List<Point>{new Point(1,0),new Point(-1,0),new Point(0,-1)},Boundary=new Point(55,0),Road=new Point(55,-8),Junction=true},new VillaConnection{Tangent=new Point(1,0),Boundary=new Point(165,280),Road=new Point(165,288)},new VillaConnection{Boundary=new Point(220,140),Road=new Point(228,140),Disabled=true}};

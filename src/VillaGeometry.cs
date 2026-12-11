@@ -3,9 +3,64 @@ using System.Collections.Generic;
 using System.Linq;
 namespace ApartmentPlan {
 public static class VillaGeometry {
+ internal static double Overflow(double value)=>double.IsNaN(value)||double.IsInfinity(value)?0:Math.Round(Math.Max(0,Math.Min(4,value)),1,MidpointRounding.AwayFromZero);
+ // A per-frame building test. Streets, entrances and reserved zones keep the
+ // original polygon. Positive offsets use Euclidean distance at convex corners.
+ internal sealed class LotBoundary {
+  readonly IList<Point> site;
+  readonly Point[] normals;
+  readonly bool convex;
+  readonly double limit;
+  readonly double left,right,bottom,top;
+  internal LotBoundary(IList<Point> polygon,double metres){
+   site=polygon;limit=metres+1e-7;
+   left=site.Min(p=>p.X)-limit;right=site.Max(p=>p.X)+limit;
+   bottom=site.Min(p=>p.Y)-limit;top=site.Max(p=>p.Y)+limit;
+   int winding=Math.Sign(Layout.SignedArea(site));convex=true;normals=new Point[site.Count];
+   for(int i=0;i<site.Count;i++){
+    var v=site[(i+1)%site.Count]-site[i];
+    normals[i]=Unit(new Point(v.Y,-v.X))*winding;
+    if(Layout.Cross(v,site[(i+2)%site.Count]-site[i])*winding< -1e-8)convex=false;
+   }
+  }
+  internal bool Fits(Point[] box){
+   foreach(var q in box)if(q.X<left||q.X>right||q.Y<bottom||q.Y>top)return false;
+   if(!Layout.Inside((box[0]+box[2])*.5,site))return false;
+   foreach(var q in box){
+    if(Layout.Inside(q,site))continue;
+    bool close=false;
+    for(int i=0;i<site.Count;i++){
+     var delta=Nearest(q,site[i],site[(i+1)%site.Count])-q;
+     if(SiteFrame.Dot(delta,delta)<=limit*limit){close=true;break;}
+    }
+    if(!close)return false;
+   }
+   // The rounded offset of a convex polygon is convex. For a concave site
+   // also bound the protrusion at every cut, including a notch between corners.
+   if(convex)return true;
+   for(int i=0;i<site.Count;i++){
+    var a=site[i];var b=site[(i+1)%site.Count];
+    double depth=0;
+    foreach(var q in box)depth=Math.Max(depth,SiteFrame.Dot(q-a,normals[i]));
+    if(depth<=limit)continue;
+    if(Layout.Inside(a,box)||Layout.Inside(b,box))return false;
+    for(int k=0;k<4;k++){
+     var c=box[k];var d=box[(k+1)%4];
+     if(Layout.Cross(b-a,c-a)*Layout.Cross(b-a,d-a)<0&&Layout.Cross(d-c,a-c)*Layout.Cross(d-c,b-c)<0)return false;
+    }
+   }
+   return true;
+  }
+ }
  public static Point Unit(Point p)=>p.Length>.00001?p*(1/p.Length):new Point();
  public static Point Nearest(Point p,Point a,Point b){var d=b-a;double ll=SiteFrame.Dot(d,d);return ll<1e-8?a:a+d*Math.Max(0,Math.Min(1,SiteFrame.Dot(p-a,d)/ll));}
- public static Point[] Box(Point c,Point forward,double w,double d){var side=new Point(forward.Y,-forward.X);return new[]{c-side*(w/2)-forward*(d/2),c+side*(w/2)-forward*(d/2),c+side*(w/2)+forward*(d/2),c-side*(w/2)+forward*(d/2)};}
+ public static Point[] Box(Point c,Point forward,double w,double d){
+  var points=new Point[4];WriteBox(points,c,forward,w,d);return points;
+ }
+ internal static void WriteBox(Point[] points,Point c,Point forward,double w,double d){
+  var side=new Point(forward.Y,-forward.X)*(w/2);var front=forward*(d/2);
+  points[0]=c-side-front;points[1]=c+side-front;points[2]=c+side+front;points[3]=c-side+front;
+ }
  // Project each vertex once per separating axis. This inner loop also runs
  // for rejected building candidates, so keep it free of iterator allocations.
  static void Project(IList<Point> vertices,Point axis,out double min,out double max){
@@ -14,6 +69,23 @@ public static class VillaGeometry {
    double value=SiteFrame.Dot(vertices[i],axis);
    min=Math.Min(min,value);max=Math.Max(max,value);
   }
+ }
+ // Same separating axes and epsilon as the polygon test, without interface dispatch.
+ internal static bool OverlapBoxes(Point[] a,Point[] b){
+  if(a.Length!=4||b.Length!=4)return Overlap((IList<Point>)a,b);
+  for(int side=0;side<2;side++){
+   var v=side==0?a:b;
+   for(int i=0;i<4;i++){
+    var edge=v[(i+1)&3]-v[i];var axis=new Point(-edge.Y,edge.X);
+    double lowA=SiteFrame.Dot(a[0],axis),highA=lowA,lowB=SiteFrame.Dot(b[0],axis),highB=lowB;
+    for(int j=1;j<4;j++){
+     double x=SiteFrame.Dot(a[j],axis),y=SiteFrame.Dot(b[j],axis);
+     lowA=Math.Min(lowA,x);highA=Math.Max(highA,x);lowB=Math.Min(lowB,y);highB=Math.Max(highB,y);
+    }
+    if(highA<=lowB+.00001||highB<=lowA+.00001)return false;
+   }
+  }
+  return true;
  }
  public static bool Overlap(IList<Point> a,IList<Point> b){
   for(int side=0;side<2;side++){
@@ -28,10 +100,16 @@ public static class VillaGeometry {
   return true;
  }
  public static bool Inside(IList<Point> shape,IList<Point> poly){
-  if(shape.Any(p=>!Layout.Inside(p,poly)))return false;
+  for(int i=0;i<shape.Count;i++)if(!Layout.Inside(shape[i],poly))return false;
   for(int i=0;i<shape.Count;i++){var a=shape[i];var b=shape[(i+1)%shape.Count];if(!Layout.Inside((a+b)*.5,poly))return false;
-   for(int j=0;j<poly.Count;j++){var c=poly[j];var d=poly[(j+1)%poly.Count];if(Layout.Cross(b-a,c-a)*Layout.Cross(b-a,d-a)<-1e-8&&Layout.Cross(d-c,a-c)*Layout.Cross(d-c,b-c)<-1e-8)return false;}}
+   for(int j=0;j<poly.Count;j++){var c=poly[j];var d=poly[(j+1)%poly.Count];if(Layout.ProperCrossing(a,b,c,d))return false;}}
   return true;
+ }
+ // Array fast path for the four-corner boxes in the villa solvers.
+ internal static Parcel BoxBounds(Point[] points,int kind=0){
+  double x=points[0].X,y=points[0].Y,r=x,t=y;
+  for(int i=1;i<points.Length;i++){var q=points[i];x=Math.Min(x,q.X);y=Math.Min(y,q.Y);r=Math.Max(r,q.X);t=Math.Max(t,q.Y);}
+  return new Parcel{Kind=kind,X=x,Y=y,W=r-x,D=t-y};
  }
  public static Parcel Bounds(IList<Point> points,int kind=0)=>new Parcel{Kind=kind,X=points.Min(p=>p.X),Y=points.Min(p=>p.Y),W=points.Max(p=>p.X)-points.Min(p=>p.X),D=points.Max(p=>p.Y)-points.Min(p=>p.Y)};
  public static List<PlanBezier> Contour(IList<Point> poly,double offset){
@@ -49,7 +127,9 @@ public static class VillaGeometry {
  public static Point ChainMidpoint(IList<Point> side){double length=Enumerable.Range(1,side.Count-1).Sum(i=>(side[i]-side[i-1]).Length),run=0;for(int i=1;i<side.Count;i++){double d=(side[i]-side[i-1]).Length;if(run+d>=length/2)return side[i-1]+(side[i]-side[i-1])*((length/2-run)/d);run+=d;}return side[0];}
  public static double MidpointPenalty(IList<Point> boundary,Point point){var sides=BoundarySides(boundary);var side=sides.OrderBy(s=>Enumerable.Range(1,s.Count-1).Min(i=>(Nearest(point,s[i-1],s[i])-point).Length)).First();double length=Enumerable.Range(1,side.Count-1).Sum(i=>(side[i]-side[i-1]).Length);return(point-ChainMidpoint(side)).Length/Math.Max(1,length);}
  // Four boundary chains define a curvilinear grid independently of the arterials.
- public static List<PlanBezier> BoundaryGrid(IList<Point> poly,double inset,double spacing,double frontage=0,double houseDepth=0,double roadWidth=0,double setback=0){
+ public static List<PlanBezier> BoundaryGrid(IList<Point> poly,double inset,double spacing,double frontage=0,double houseDepth=0,double roadWidth=0,double setback=0)=>
+  BoundaryGrid(poly,inset,spacing,frontage,houseDepth,roadWidth,setback,null);
+ internal static List<PlanBezier> BoundaryGrid(IList<Point> poly,double inset,double spacing,double frontage,double houseDepth,double roadWidth,double setback,Func<Point,Point,double,bool> corridor){
   int n=poly.Count;var corners=Enumerable.Range(0,n).OrderByDescending(i=>1-SiteFrame.Dot(Unit(poly[i]-poly[(i+n-1)%n]),Unit(poly[(i+1)%n]-poly[i]))).Take(4).OrderBy(i=>i).ToArray();
   if(corners.Length<4)return new List<PlanBezier>();double winding=Layout.SignedArea(poly)>0?1:-1;var inner=new List<Point>();
   for(int i=0;i<n;i++){var a=Unit(poly[i]-poly[(i+n-1)%n]);var b=Unit(poly[(i+1)%n]-poly[i]);var na=new Point(-a.Y,a.X)*winding;var nb=new Point(-b.Y,b.X)*winding;double den=1+SiteFrame.Dot(na,nb);if(den<.15)return new List<PlanBezier>();inner.Add(poly[i]+(na+nb)*(inset/den));}
@@ -89,7 +169,29 @@ public static class VillaGeometry {
   }
   var result=new List<PlanBezier>();
   void Curve(Func<double,Point> eval){const int parts=12;for(int i=0;i<parts;i++){double a=i/(double)parts,b=(i+1)/(double)parts,h=.0001;var p=eval(a);var q=eval(b);var da=(eval(Math.Min(1,a+h))-eval(Math.Max(0,a-h)))*(1/(Math.Min(1,a+h)-Math.Max(0,a-h)));var db=(eval(Math.Min(1,b+h))-eval(Math.Max(0,b-h)))*(1/(Math.Min(1,b+h)-Math.Max(0,b-h)));result.Add(new PlanBezier{A=p,B=p+da*((b-a)/3),C=q-db*((b-a)/3),D=q});}}
-  for(int i=0;i<=cols;i++){double u=i/(double)cols;Curve(t=>Map(u,t));}for(int j=0;j<=rows;j++){double v=j/(double)rows;Curve(t=>Map(t,v));}return result;
+  void Street(Func<double,Point> path,bool interior){
+   if(interior&&roadWidth>0){
+    var a=path(0);var b=path(1);var chord=b-a;var axis=Unit(chord);
+    // Keep endpoints on the perimeter street. Only replace mild boundary
+    // curvature when the entire straight road ribbon fits inside the site.
+    double bend=0,previous=0;bool monotone=true;
+    for(int k=1;k<24;k++){
+     var point=path(k/24d);double along=SiteFrame.Dot(point-a,axis);
+     if(along<previous||along>chord.Length){monotone=false;break;}
+     bend=Math.Max(bend,(Nearest(point,a,b)-point).Length);previous=along;
+    }
+    // Limit lateral movement to the centre of one buildable row or half a grid pitch.
+    double shiftLimit=Math.Min(houseDepth+roadWidth/2,spacing/2);
+    if(monotone&&bend>.01&&bend<=shiftLimit&&
+       (corridor!=null?corridor(a,b,roadWidth):Inside(Box((a+b)*.5,new Point(-axis.Y,axis.X),chord.Length,roadWidth),poly))){
+     Curve(t=>a+chord*t);return;
+    }
+   }
+   Curve(path);
+  }
+  for(int i=0;i<=cols;i++){double u=i/(double)cols;Street(t=>Map(u,t),i>0&&i<cols);}
+  for(int j=0;j<=rows;j++){double v=j/(double)rows;Street(t=>Map(t,v),j>0&&j<rows);}
+  return result;
  }
  // At a junction only a continuation of an existing arm is eligible; occupied
  // directions and diagonal fifth arms are never manufactured. Mid-edge joins are perpendicular.

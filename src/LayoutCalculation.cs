@@ -18,13 +18,22 @@ public partial class PlanSystem {
  readonly LayoutDebounce layoutDebounce=new LayoutDebounce();
  Dictionary<string,int> lastPlanning;
  internal bool LayoutPending,LayoutOutdated;Action layoutRejected;Plan layoutPrevious;
- void CancelLayout(){lastPlanning=null;layoutDebounce.Cancel();layoutWorker.Cancel();LayoutPending=false;layoutRejected=null;}
+ int nextVariation;bool seekingAlternative;
+ void RequestAlternative(){
+  if(!Open||!CanReviewLayout||NativeCommitted||NativeBusy||CompoundApplying||RoadPoints.Count!=0||
+     (Mode!="entrance"&&Mode!="preview")||!Draft.Parcels.Any(r=>r.Kind==0)||
+     World.GetExistingSystemManaged<Game.Tools.ToolSystem>()?.activeTool is ConstructionTool)return;
+  var variation=new LayoutVariation(Draft,nextVariation);
+  nextVariation=(nextVariation+1)%6;
+  CalculateLayout(null,variation);
+ }
+ void CancelLayout(){seekingAlternative=false;layoutPrevious=null;lastPlanning=null;layoutDebounce.Cancel();layoutWorker.Cancel();LayoutPending=false;layoutRejected=null;}
  void ScheduleLayout()=>layoutDebounce.Schedule(UnityEngine.Time.realtimeSinceStartupAsDouble);
  void ToggleAutoCalculate(){
   if(NativeCommitted||World.GetExistingSystemManaged<Game.Tools.ToolSystem>()?.activeTool is ConstructionTool)return;
   ChangeAutoCalculation();
  }
- void CalculateLayout(Action rejected=null){
+ void CalculateLayout(Action rejected=null,LayoutVariation variation=null){
   EnsurePlanningCatalog();
   if(!catalogReady||CatalogLoading){Status="AP.CatalogLoading";Revision++;return;}
   EntranceLength=Mod.Options.EntranceLength;ReplacementIndex=-1;CancelLayout();LayoutOutdated=true;
@@ -35,22 +44,25 @@ public partial class PlanSystem {
   // Missing initialization must never silently turn into mismatched widths
   // and thousands of rejected housing candidates.
   string networkFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+"Low","Colossal Order","Cities Skylines II","Logs","ApartmentPlan");
-  if(Trace.Detailed){var networkReport=JsonConvert.SerializeObject(new{utc=DateTime.UtcNow,main=Mod.Options.MainNetwork,mainReady=Network("main")!=null,aisle=Mod.Options.AisleNetwork,aisleReady=Network("aisle")!=null,audit=World.GetOrCreateSystemManaged<InvisibleRoadPrefabs>().Diagnostic()});
+  if(Trace.Detailed){var networkReport=JsonConvert.SerializeObject(new{utc=DateTime.UtcNow,main=Mod.Options.MainNetwork,mainReady=Network("main")!=null,aisle=AisleNetworkId,aisleReady=Network("aisle")!=null,audit=World.GetOrCreateSystemManaged<InvisibleRoadPrefabs>().Diagnostic()});
   if(Trace.Detailed)try{Directory.CreateDirectory(networkFolder);File.WriteAllText(Path.Combine(networkFolder,"layout-network-state.json"),networkReport);}catch(Exception e){Trace.Failure("layout.diagnostic.write",e);}}
-  if(existingVillaRoads.Count==0&&((!Villa||Mod.Options.VillaCentralRoad)&&Network("main")==null||Network("aisle")==null||!ApartmentAisle(Network("aisle")))){Status="AP.NetworkUnavailable";Trace.Event("layout.networkUnavailable","main="+Mod.Options.MainNetwork+" found="+(Network("main")!=null)+" aisle="+Mod.Options.AisleNetwork+" found="+(Network("aisle")!=null));Revision++;return;}
-  if(Tower&&(!Assets.Any(a=>a.Id==Mod.Options.TowerParkingAsset))){Status="AP.Tower.SelectParking";Revision++;return;}
+  if(existingVillaRoads.Count==0&&((!Villa||Mod.Options.VillaCentralRoad)&&Network("main")==null||Network("aisle")==null||!ApartmentAisle(Network("aisle")))){Status="AP.NetworkUnavailable";Trace.Event("layout.networkUnavailable","main="+Mod.Options.MainNetwork+" found="+(Network("main")!=null)+" aisle="+AisleNetworkId+" found="+(Network("aisle")!=null));Revision++;return;}
+  if(Tower&&Mod.Options.TowerParkingAsset!=Settings.NoTowerParking&&(!Assets.Any(a=>a.Id==Mod.Options.TowerParkingAsset))){Status="AP.Tower.SelectParking";Revision++;return;}
   if(Villa)Selected.RemoveWhere(id=>Assets.Any(a=>a.Id==id&&VillaLayout.Excluded(a)));
   foreach(var asset in Assets.Where(a=>Selected.Contains(a.Id)))EnsureAccessProfile(asset);
   if(Villa){if(VillaConnections.Any(c=>c.Tangent.Length<.1&&(c.Arms==null||c.Arms.Count==0)))DetectVillaConnections();SyncVillaEntrances();}
   var input=new LayoutInput{Boundary=Boundary,Entrances=Entrances,Assets=Assets.Where(a=>Selected.Contains(a.Id)).ToList(),Options=ConstructionOptions(),Ramps=Ramps,Zones=Zones,Roads=Roads};
+  if(Villa&&existingVillaRoads.Count>0&&!ApartmentAisle(Network("aisle")))input.Options.ParkingAisle=0; // Keep existing frontage, never invent a missing alley width.
   if(Villa){input.Options.VillaExistingRoads=existingVillaRoads;input.Options.VillaFrontageReach=Mod.Options.VillaConnectionDistance;}
   layoutReasons.Clear();failedLayoutStatus=null;failedLayoutInput=null;
   var json=JsonConvert.SerializeObject(input);input=JsonConvert.DeserializeObject<LayoutInput>(json);failedLayoutInput=json;
   string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+"Low","Colossal Order","Cities Skylines II","Logs","ApartmentPlan");
+  seekingAlternative=variation!=null;
+  if(!seekingAlternative)nextVariation=0;
   layoutPrevious=Draft;layoutRejected=rejected;LayoutPending=true;Status="AP.Calculating";Revision++;
   Trace.Event("layout.queued","points="+input.Boundary.Count+" assets="+input.Assets.Count);
   layoutWorker.Submit(token=>{
-   input.Options.Cancellation=token;
+   input.Options.Cancellation=token;input.Options.Variation=variation;
 #if AP_LOCAL_TIMING
    input.Options.FunctionTiming=new LayoutFunctionTiming();
    var timingId=Guid.NewGuid().ToString("N").Substring(0,8);
@@ -77,13 +89,24 @@ public partial class PlanSystem {
    }
    input.Options.Timing?.Invoke("total",watch.ElapsedMilliseconds);
    if(Trace.Detailed)try{File.WriteAllText(Path.Combine(folder,"layout-last-result.json"),JsonConvert.SerializeObject(new{utc=DateTime.UtcNow,ms=watch.ElapsedMilliseconds,result.LayoutTimings,buildings=result.Parcels.Count(r=>r.Kind==0),parking=result.Parcels.Sum(r=>r.ParkingSpaces),result.Diagnostics,result.ParkingAccessFailures,result.RequiredAccessFailures}));}catch{}
-   return result;
+   return variation!=null&&!variation.Accept(result)?null:result;
   });
  }
  void PollLayout(){
-  if(layoutDebounce.Pending){if(commands.Count==0&&layoutDebounce.Take(UnityEngine.Time.realtimeSinceStartupAsDouble)){try{CalculateLayout();}catch(Exception e){CancelLayout();LayoutOutdated=true;Status="AP.Error";Trace.Failure("layout.prepare.failed",e);Revision++;}}return;}
+  if(layoutDebounce.Pending){if(commands.Count==0&&layoutDebounce.Take(UnityEngine.Time.realtimeSinceStartupAsDouble,World.GetExistingSystemManaged<PlanTool>()?.BoundaryDragging==true)){try{CalculateLayout();}catch(Exception e){CancelLayout();LayoutOutdated=true;Status="AP.Error";Trace.Failure("layout.prepare.failed",e);Revision++;}}return;}
 
   if(!layoutWorker.Poll(out var result,out var error))return;
+  if(seekingAlternative){
+   seekingAlternative=false;
+   if(result==null||error!=null){
+    // A failed alternative changes no inputs. Keep the usable preview and its
+    // access diagnostics instead of marking it stale or rerendering it.
+    LayoutPending=false;LayoutOutdated=false;layoutRejected=null;layoutPrevious=null;
+    failedLayoutInput=null;failedLayoutStatus=null;
+    if(error!=null&&!(error is ArgumentException))Trace.Failure("layout.alternative",error);
+    Status=error==null||error is ArgumentException?"AP.NoAlternative":"AP.Error";Revision++;return;
+   }
+  }
   lastPlanning=error?.Data["planning"] as Dictionary<string,int>??result?.Planning;
   LayoutPending=false;var rejected=layoutRejected;layoutRejected=null;
   #if AP_LOCAL_TIMING
@@ -112,6 +135,7 @@ public partial class PlanSystem {
    failedLayoutInput=null;failedLayoutStatus=null;layoutReasons.Clear();LayoutOutdated=false;Draft=result;RenderDraft();Status=PlanDiagnostics.Status(Draft,Selected.Count>0,Villa);
    if(Status=="AP.LimitParcelsTrimmed")SetLimit(Status,Draft.RequestedParcels,Draft.ParcelLimit);
    if(CompoundEditing)SaveCompoundPending(false);
+   if(Open&&CanReviewLayout)Wave.Start(Draft,Elevation,false,UnityEngine.Time.realtimeSinceStartupAsDouble);
    Trace.Event("layout.end","timings="+JsonConvert.SerializeObject(Draft.LayoutTimings)+" status="+Status+" buildings="+Draft.Parcels.Count(r=>r.Kind==0));
   }
   layoutPrevious=null;Revision++;

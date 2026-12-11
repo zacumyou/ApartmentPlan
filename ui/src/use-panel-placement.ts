@@ -35,3 +35,4 @@ export function usePanelPlacement(open:boolean,storageKey="ApartmentPlan.panel")
   focus:(e:React.FocusEvent)=>{focus.current=!!(e.target as Element).closest('input,textarea,[contenteditable="true"]');syncFocus();},blur:(e:React.FocusEvent)=>{focus.current=!!(e.relatedTarget&&shell.current?.contains(e.relatedTarget as Node)&&(e.relatedTarget as Element).closest('input,textarea,[contenteditable="true"]'));syncFocus();}
  };
 }
+

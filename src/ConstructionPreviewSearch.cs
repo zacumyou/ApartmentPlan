@@ -33,6 +33,7 @@ public partial class ConstructionTool {
  }
  struct PreviewObject {internal Entity Entity,Prefab;internal float3 Position;}
  IEnumerable<int> MatchParkingPreviewsSteps(){
+  appliedBays.Clear();if(expectedBays.Count==0)yield break;
   var index=new SpatialLookup<PreviewObject>(2);var used=new HashSet<Entity>();
   using(var q=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Temp>(),ComponentType.ReadOnly<Game.Objects.Transform>(),ComponentType.ReadOnly<PrefabRef>(),ComponentType.Exclude<Deleted>()))
   using(var es=q.ToEntityArray(Allocator.Temp))foreach(var e in es){
@@ -42,7 +43,7 @@ public partial class ConstructionTool {
    var p=EntityManager.GetComponentData<Game.Objects.Transform>(e).m_Position;
    index.Add(new PreviewObject{Entity=e,Prefab=prefab,Position=p},p.x-1,p.z-1,p.x+1,p.z+1);
   }
-  appliedBays.Clear();foreach(var target in expectedBays){yield return 0;foreach(var candidate in index.At(target.Item2.x,target.Item2.z)){
+  int checkedBays=0;foreach(var target in expectedBays){SetProgress(ConstructionPhases.Range(87,89,checkedBays++,expectedBays.Count));yield return 0;foreach(var candidate in index.At(target.Item2.x,target.Item2.z)){
    if(used.Contains(candidate.Entity)||candidate.Prefab!=target.Item1||math.distancesq(candidate.Position,target.Item2)>=.1f)continue;
    used.Add(candidate.Entity);appliedBays.Add(candidate.Entity);break;
   }}

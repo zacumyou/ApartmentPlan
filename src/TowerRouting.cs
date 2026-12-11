@@ -68,6 +68,7 @@ public sealed class TowerRouting {
  bool PrepareBranches(int attempt){
 
   var rings=p.Routes.Where(q=>q.Use=="turnaround").ToList();
+  if(rings.Count==0)return true;
   if(courtEdges.Count==0)foreach(var ring in rings){int start=courtEdges.Count;foreach(var curve in ring.Curves){var pts=VillaGeometry.Sample(curve,.5);for(int i=1;i<pts.Count;i++)courtEdges.Add(Tuple.Create(pts[i-1],pts[i],(ring.Width+o.ParkingAisle)/2+r["TurnaroundGap"]+.02));}
    var edges=courtEdges.GetRange(start,courtEdges.Count-start);
    courtBounds.Add((edges.Min(e=>Math.Min(e.Item1.X,e.Item2.X)-e.Item3),edges.Max(e=>Math.Max(e.Item1.X,e.Item2.X)+e.Item3),edges.Min(e=>Math.Min(e.Item1.Y,e.Item2.Y)-e.Item3),edges.Max(e=>Math.Max(e.Item1.Y,e.Item2.Y)+e.Item3),start,courtEdges.Count));
@@ -153,7 +154,7 @@ public sealed class TowerRouting {
   return false;
  }
  PlanRoute Add(List<PlanBezier> cs){var route=TowerGeometry.Route(cs,"aisle",o.ParkingAisle);connected.Add(route);p.Routes.Add(route);return route;}
- public void Build(List<Parcel> buildings){
+ public void Build(List<Parcel> buildings,Action<List<Parcel>,int> keepConnected=null){
   foreach(var lot in buildings){var v=lot.PlacementForward??this.v;var u=new Point(-v.Y,v.X);var c=new Point(lot.X+lot.W/2,lot.Y+lot.D/2);var mid=c+v*(lot.D/2+o.ParkingAisle/2);fronts.Add(TowerGeometry.Line(mid-u*Math.Max(1,lot.W/2-4),mid+u*Math.Max(1,lot.W/2-4)));}
   int saved=p.Routes.Count;var rawAnchors=Anchors.ToArray();var triedOrders=new HashSet<string>();
   for(int attempt=0;attempt<8;attempt++){
@@ -178,7 +179,7 @@ public sealed class TowerRouting {
   }
    o.Observation?.Set("routeAttempts",attempt+1);o.Observation?.Set("unreachable",unreachable.Count);o.Observation?.Set("searchCalls",searchCalls);o.Observation?.Set("searchNodes",searchNodes);o.Observation?.Set("searchVisits",searchVisits);o.Observation?.Set("searchLimits",searchLimits);foreach(var reason in rejectedReasons)o.Observation?.Set("reject"+reason.Key.Substring(reason.Key.LastIndexOf('.')+1),reason.Value);
    o.Diagnostic?.Invoke("routing attempt="+(attempt+1)+" buildings="+buildings.Count+" unreachable="+unreachable.Count+" routes="+p.Routes.Count+" searchCalls="+searchCalls+" gridNodes="+searchNodes+" visited="+searchVisits+" searchLimits="+searchLimits+" reasons="+string.Join(",",rejectedReasons.Select(q=>q.Key+":"+q.Value)));
-   if(unreachable.Count>0){var failed=unreachable[0];FailedFrontages[failed]=FailedFrontages.TryGetValue(failed,out var failures)?failures+1:1;continue;}
+   if(unreachable.Count>0){var failed=unreachable[0];keepConnected?.Invoke(pending,pending.IndexOf(failed));FailedFrontages[failed]=FailedFrontages.TryGetValue(failed,out var failures)?failures+1:1;continue;}
 
    // Optional second faces cannot consume the space needed by another frontage.
    foreach(var lot in buildings){var v=lot.PlacementForward??this.v;var u=new Point(-v.Y,v.X);var c=new Point(lot.X+lot.W/2,lot.Y+lot.D/2);var mid=c+v*(lot.D/2+o.ParkingAisle/2);var b=mid+u*Math.Max(1,lot.W/2-4);

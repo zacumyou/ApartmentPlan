@@ -6,6 +6,7 @@ namespace Unity.Mathematics {public struct float3 {public float x,y,z;public flo
 namespace Colossal.Serialization.Entities {
  public interface IWriter{void Write(int v);void Write(float v);void Write(Unity.Mathematics.float3 v);}
  public interface IReader{void Read(out int v);void Read(out float v);void Read(out Unity.Mathematics.float3 v);}
+ public interface IEmptySerializable {}
  public interface ISerializable{void Serialize<T>(T w)where T:IWriter;void Deserialize<T>(T r)where T:IReader;}
 }
 class Codec:Colossal.Serialization.Entities.IWriter,Colossal.Serialization.Entities.IReader {

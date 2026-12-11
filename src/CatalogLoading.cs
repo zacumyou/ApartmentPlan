@@ -9,6 +9,11 @@ using Unity.Mathematics;
 namespace ApartmentPlan {
 public partial class PlanSystem {
  bool catalogRetryLayout,catalogFailed,catalogBuildingsChanged;IEnumerator<bool> catalogWork;int catalogProcessed,catalogSlices;double catalogCpuMs,catalogMaxSliceMs;
+ sealed class AssetPacks {
+  public string Id,NameKey;
+ }
+ readonly Dictionary<string,AssetPacks[]> buildingPacks=new Dictionary<string,AssetPacks[]>();
+ readonly HashSet<string> builtinBuildings=new HashSet<string>();
  readonly HashSet<string> subscribedAssets=new HashSet<string>(StringComparer.Ordinal);
  readonly HashSet<string> accessProfiles=new HashSet<string>(StringComparer.Ordinal);
  internal bool CatalogLoading=>catalogWork!=null;
@@ -55,7 +60,8 @@ public partial class PlanSystem {
  }
  IEnumerable<bool> ScanBuildings(){
   var prefabs=World.GetOrCreateSystemManaged<PrefabSystem>();var uiSystem=World.GetOrCreateSystemManaged<Game.UI.InGame.PrefabUISystem>();
-  subscribedAssets.Clear();
+  subscribedAssets.Clear();builtinBuildings.Clear();buildingPacks.Clear();
+  var packCache=new Dictionary<Entity,AssetPacks>();
   var assets=new List<Asset>();var entitiesById=new Dictionary<string,Entity>(StringComparer.Ordinal);
   Entity[] snapshot;
   using(var query=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<BuildingData>(),ComponentType.ReadOnly<ObjectGeometryData>()))
@@ -69,6 +75,22 @@ public partial class PlanSystem {
    var ui=prefab.GetComponent<UIObject>();int homes=EntityManager.HasComponent<BuildingPropertyData>(e)?EntityManager.GetComponentData<BuildingPropertyData>(e).m_ResidentialProperties:0;
    var asset=new Asset{Id=prefab.name,Name=prefab.name,Icon=!string.IsNullOrEmpty(ui?.m_Icon)?ui.m_Icon:prefab.thumbnailUrl??"",GeometryWidth=2*Math.Max(Math.Abs(g.m_Bounds.min.x),Math.Abs(g.m_Bounds.max.x)),GeometryDepth=2*Math.Max(Math.Abs(g.m_Bounds.min.z),Math.Abs(g.m_Bounds.max.z)),Width=w,Depth=d,Height=h,Homes=homes,Footprint=0};
    if(prefab.isSubscribedMod)subscribedAssets.Add(asset.Id);
+   if(prefab.isBuiltin)builtinBuildings.Add(asset.Id);
+   if(EntityManager.HasBuffer<AssetPackElement>(e)){
+    var packs=new List<AssetPacks>();
+    foreach(var member in EntityManager.GetBuffer<AssetPackElement>(e,true)){
+     var pack=member.m_Pack;
+     if(!packCache.TryGetValue(pack,out var info)){
+      if(!EntityManager.Exists(pack)||!prefabs.TryGetPrefab<PrefabBase>(pack,out var packPrefab)||packPrefab==null)continue;
+      uiSystem.GetTitleAndDescription(pack,out string title,out _);
+      packCache.Add(pack,info=new AssetPacks{Id=packPrefab.name,NameKey=title});
+     }
+     if(!packs.Contains(info))packs.Add(info);
+    }
+    if(packs.Count>0)buildingPacks[asset.Id]=packs.ToArray();
+   }
+   if(!buildingPacks.ContainsKey(asset.Id)&&prefab.isPackaged&&prefab.asset.database.TryGetAsset(prefab.asset.GetMeta().package,out Colossal.IO.AssetDatabase.PackageAsset package)&&!string.IsNullOrEmpty(package.name))
+    buildingPacks[asset.Id]=new[]{new AssetPacks{Id=package.name}};
    uiSystem.GetTitleAndDescription(e,out asset.NameKey,out _);assets.Add(asset);entitiesById.Add(asset.Id,e);
   }
   assets.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
@@ -98,6 +120,6 @@ public partial class PlanSystem {
   Trace.Event("catalog.parkingDecal.scan","id="+chosenId+" candidates="+matches);
  }
  // UI needs only catalog card/search fields, never recursive access geometry.
- internal string CatalogJson()=>Newtonsoft.Json.JsonConvert.SerializeObject(Assets.Select(a=>new{a.Id,Subscribed=subscribedAssets.Contains(a.Id),a.Name,a.NameKey,a.Icon,a.Width,a.Depth,a.GeometryWidth,a.GeometryDepth,a.Height,a.Homes,a.Footprint}));
+ internal string CatalogJson()=>Newtonsoft.Json.JsonConvert.SerializeObject(Assets.Select(a=>new{a.Id,Builtin=builtinBuildings.Contains(a.Id),Packs=buildingPacks.TryGetValue(a.Id,out var packs)?packs:null,Subscribed=subscribedAssets.Contains(a.Id),a.Name,a.NameKey,a.Icon,a.Width,a.Depth,a.GeometryWidth,a.GeometryDepth,a.Height,a.Homes,a.Footprint}));
 }
 }

@@ -27,8 +27,10 @@ if(plan.Villa)foreach(var edge in graph)if(plan.VillaRoots.Any(q=>(q-edge.A).Len
   var frontageIndex=new ConstructionGraph.EdgeGrid();
   if(plan.Villa||plan.TowerAlgorithmVersion>=1)
    for(int i=0;i<graph.Count;i++)if(connected.Contains(graph[i]))frontageIndex.Add(i,graph[i],graph[i].Width/2+7.900001);
+  var byId=new Dictionary<string,Asset>(StringComparer.Ordinal);
+  foreach(var a in assets)if(a.Id!=null&&!byId.ContainsKey(a.Id))byId.Add(a.Id,a);
   foreach(var lot in plan.Parcels.Where(p=>p.Kind==0)){
-   ordinal++;var asset=assets.FirstOrDefault(a=>a.Id==lot.AssetId);if(asset==null){missing++;Record(11,lot);details?.Add("reason=asset-unavailable asset="+lot.AssetId);continue;}
+   ordinal++;if(lot.AssetId==null||!byId.TryGetValue(lot.AssetId,out var asset)){missing++;Record(11,lot);details?.Add("reason=asset-unavailable asset="+lot.AssetId);continue;}
    var f=BuildingPlacement.Forward(lot,asset);var side=new Point(f.Y,-f.X);var front=new Point(lot.X+lot.W/2,lot.Y+lot.D/2)+f*(asset.Depth/2);
    // Slab planning needs a connected road at the frontage centre, not a road spanning the entire asset width.
    // Native preview still validates the prefab's real access lanes and collision rules.
@@ -38,7 +40,7 @@ if(plan.Villa)foreach(var edge in graph)if(plan.VillaRoots.Any(q=>(q-edge.A).Len
    }))continue;
    if((plan.Villa||plan.TowerAlgorithmVersion>=1)&&lot.PlacementOutline!=null){
     bool ok=true;foreach(double u in new[]{-asset.Width*.45,0,asset.Width*.45}){
-     var target=plan.World(front+side*u);var nearby=frontageIndex.At(target);bool found=nearby!=null&&nearby.Any(index=>{var e=graph[index];var dir=VillaGeometry.Unit(plan.Local(e.B)-plan.Local(e.A));if(Math.Abs(SiteFrame.Dot(dir,side))<.94)return false;var q=VillaGeometry.Nearest(target,e.A,e.B);var delta=plan.Local(q)-plan.Local(target);double gap=delta.Length-e.Width/2;return SiteFrame.Dot(delta,f)>0&&gap>=-.5&&gap<=7.9;});if(!found)ok=false;
+     var target=plan.World(front+side*u);var nearby=frontageIndex.At(target);bool found=nearby!=null&&nearby.Any(index=>{var e=graph[index];var dir=VillaGeometry.Unit(plan.Local(e.B)-plan.Local(e.A));if(Math.Abs(SiteFrame.Dot(dir,side))<.94)return false;var q=VillaGeometry.Nearest(target,e.A,e.B);var delta=plan.Local(q)-plan.Local(target);double gap=delta.Length-e.Width/2;return SiteFrame.Dot(delta,f)>0&&gap>=-(plan.Villa?Math.Max(.5,VillaLayout.Inset(e.Width,plan.VillaRoadOverlap)+1e-6):.5)&&gap<=7.9;});if(!found)ok=false;
     }if(!ok){missing++;Record(12,lot,asset.Width,0,connected.Count,graph.Count);rejected?.Add(lot);details?.Add("reason=villa-frontage-disconnected asset="+lot.AssetId+" lot=("+lot.X+","+lot.Y+","+lot.W+","+lot.D+")");}continue;
    }
    var spans=new List<Tuple<double,double>>();var allSpans=new List<Tuple<double,double>>();

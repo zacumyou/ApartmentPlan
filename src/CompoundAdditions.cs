@@ -4,6 +4,7 @@ using System.Linq;
 namespace ApartmentPlan {
 // Conservative world-space overlap: never move or replace an existing lot.
 public static class CompoundAdditions {
+ internal static bool Covers(Plan applied,Point world)=>Layout.Inside(world,applied.Boundary);
  static Parcel Bounds(Plan plan,Parcel p){var points=(p.PlacementOutline??p.Corners).Select(plan.World).ToArray();double x=points.Min(q=>q.X),y=points.Min(q=>q.Y);return new Parcel{X=x,Y=y,W=points.Max(q=>q.X)-x,D=points.Max(q=>q.Y)-y};}
  public static bool FreeLot(Plan plan,Parcel lot,IEnumerable<Plan> applied){var bounds=Bounds(plan,lot);return !applied.Any(old=>old.Parcels.Any(p=>(p.Kind==0||p.Kind==2)&&Layout.Overlap(bounds,Bounds(old,p),.1)));}
  public static bool SameCourse(ConstructionCourse a,ConstructionCourse b){if(a.Use!=b.Use||Math.Abs(a.Width-b.Width)>.05)return false;return Match(a.Curve,b.Curve,false)||Match(a.Curve,b.Curve,true);}

@@ -1,4 +1,4 @@
-﻿using System;using System.Linq;using System.Collections.Generic;using System.IO;using ApartmentPlan;
+using System;using System.Linq;using System.Collections.Generic;using System.IO;using ApartmentPlan;
 static class PlanningObservationTests {
  static void Check(bool b,string s){if(!b)throw new Exception(s);}
  static Plan Roads(params Point[][] lines){var p=new Plan{Villa=true,Right=new Point(1,0),Forward=new Point(0,1)};foreach(var line in lines)p.Routes.Add(new PlanRoute{Use="aisle",Width=24,Points=line.ToList()});return p;}

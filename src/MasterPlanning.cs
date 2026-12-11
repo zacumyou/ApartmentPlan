@@ -38,8 +38,9 @@ public static class SiteFrame {
   if(Dot(inward,forward)<0)forward=forward*-1;
   return new Plan{Boundary=boundary.ToList(),Area=Math.Abs(Layout.SignedArea(boundary)),Origin=origin,Forward=forward,Right=new Point(forward.Y,-forward.X)};
  }
- public static bool ContainsPolygon(IList<Point> outer,IList<Point> inner){
-  if(!Layout.Valid(inner)||inner.Any(p=>!Layout.Inside(p,outer)))return false;
+ public static bool ContainsPolygon(IList<Point> outer,IList<Point> inner)=>ContainsPolygon(outer,inner,false);
+ internal static bool ContainsPolygon(IList<Point> outer,IList<Point> inner,bool exclusion){
+  if(!Layout.Valid(inner,exclusion?1:100)||inner.Any(p=>!Layout.Inside(p,outer)))return false;
   for(int i=0;i<inner.Count;i++){
    var a=inner[i];var b=inner[(i+1)%inner.Count];if(!Layout.Inside((a+b)*.5,outer))return false;
    for(int j=0;j<outer.Count;j++){
@@ -99,8 +100,16 @@ internal sealed partial class ResidentialLayout {
    yield return (rect,p,direction,entranceLength,end);
   }
  }
+ static Plan SlabFrame(IList<Point> boundary,Point gate,int degrees){
+  var frame=SiteFrame.Create(boundary,gate);
+  if(degrees==0)return frame;
+  double angle=degrees*Math.PI/180;
+  frame.Right=frame.Right*Math.Cos(angle)+frame.Forward*Math.Sin(angle);
+  frame.Forward=new Point(-frame.Right.Y,frame.Right.X);
+  return frame;
+ }
  internal static string CheckEntranceFootprints(IList<Point> boundary,IList<Point> gates,LayoutOptions o){
-  var frame=SiteFrame.Create(boundary,gates[0]);var poly=boundary.Select(frame.Local).ToList();
+  var frame=SlabFrame(boundary,gates[0],o.SlabAngle);var poly=boundary.Select(frame.Local).ToList();
   var box=VillaGeometry.Bounds(poly);double cell=Math.Max(1,Math.Ceiling(Math.Max(box.W,box.D)/400));
   var accepted=new List<Parcel>();
   foreach(var gate in gates){
@@ -130,7 +139,7 @@ internal sealed partial class ResidentialLayout {
  void ManualZones(IList<ManualZone> zones){
   if(zones==null)return;
   foreach(var zone in zones.OrderBy(z=>z.Kind==5?0:1)){
-   if(zone.Kind!=3&&zone.Kind!=4&&zone.Kind!=5||!SiteFrame.ContainsPolygon(plan.Boundary,zone.Points))throw new ArgumentException("ZoneFit");
+   if(zone.Kind!=3&&zone.Kind!=4&&zone.Kind!=5||!SiteFrame.ContainsPolygon(plan.Boundary,zone.Points,zone.Kind==5))throw new ArgumentException("ZoneFit");
    var points=zone.Points.Select(plan.Local).ToList();int count=0;double xmin=points.Min(p=>p.X),xmax=points.Max(p=>p.X),ymin=points.Min(p=>p.Y),ymax=points.Max(p=>p.Y);
    // Conservatively reserve every intersecting grid cell. Boundary cells are
    // already clipped to the site, so neither packing nor routing enters a zone.

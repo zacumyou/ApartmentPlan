@@ -83,11 +83,11 @@ internal sealed class TowerBoundary {
   for(int i=0;i<shape.Count;i++)if(!Inside(shape[i]))return false;
   for(int i=0;i<shape.Count;i++){
    var a=shape[i];var b=shape[(i+1)%shape.Count];if(!Inside((a+b)*.5))return false;
-   var ab=b-a;int right=Index(Math.Max(a.X,b.X)),top=Index(Math.Max(a.Y,b.Y));
+   int right=Index(Math.Max(a.X,b.X)),top=Index(Math.Max(a.Y,b.Y));
    for(int x=Index(Math.Min(a.X,b.X));x<=right;x++)for(int y=Index(Math.Min(a.Y,b.Y));y<=top;y++)
     foreach(int j in Get(x,y).Crossing){
      var c=poly[j];var d=poly[(j+1)%poly.Count];
-     if(Layout.Cross(ab,c-a)*Layout.Cross(ab,d-a)<-1e-8&&Layout.Cross(d-c,a-c)*Layout.Cross(d-c,b-c)<-1e-8)return false;
+     if(Layout.ProperCrossing(a,b,c,d))return false;
     }
   }
   return true;

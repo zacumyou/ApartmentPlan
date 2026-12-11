@@ -1,8 +1,25 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using ApartmentPlan;
 static class FrameWorkTests {
  public static void Run(){
+  var villa=new Plan{Villa=true,VillaExistingRoadsOnly=true};
+  var tower=new Plan{Tower=true};
+  if(ConstructionPhases.RoadsFirst(villa,0)||ConstructionPhases.RoadsFirst(new Plan(),0))throw new Exception("Unexpected road staging");
+  villa.ConstructionRoutes.Add(new PlanRoute());
+  foreach(var plan in new[]{tower,villa}){
+   if(!ConstructionPhases.PreviewModels(plan,0,false)||ConstructionPhases.PreviewModels(plan,0,true)||ConstructionPhases.PreviewModels(plan,2,false))throw new Exception("Invalid provisional model phase");
+   if(ConstructionPhases.ClearModels(true,false,true)||!ConstructionPhases.ClearModels(true,true,true))throw new Exception("Clear before consent or skipped clear");
+   if(ConstructionPhases.CanCommit(true,true,0,0)||ConstructionPhases.CanCommit(false,true,1,0)||ConstructionPhases.CanCommit(false,true,0,1)||!ConstructionPhases.CanCommit(false,true,0,0))throw new Exception("Road batch isolation");
+  }
+  if(!ConstructionPhases.Building(tower,new Parcel{Kind=6,AssetId="parking"})||ConstructionPhases.Building(villa,new Parcel{Kind=6,AssetId="parking"}))throw new Exception("Parking model");
+  if(ConstructionPhases.NeedsGeometry(true,true)||!ConstructionPhases.NeedsGeometry(true,false)||!ConstructionPhases.NeedsGeometry(false,true))throw new Exception("Unverified frontage");
+  int last=0;
+  foreach(int stage in new[]{0,1,2,3})for(int local=0;local<=100;local++){
+   int progress=ConstructionPhases.Progress(stage,stage!=2,true,local);
+   if(progress<last||progress>=100)throw new Exception("Stage progress regressed or finished early");last=progress;
+  }
+  Console.WriteLine("PASS staged model visibility, road-only isolation, frontage fallback, monotonic progress");
   int units=0;bool disposed=false;double now=0;
   IEnumerable<int> Items(){try{for(int i=0;i<100;i++){units++;yield return 0;}}finally{disposed=true;}}
   using(var work=new FrameWork(Items(),()=>now)){

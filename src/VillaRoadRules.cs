@@ -4,6 +4,21 @@ using System.Linq;
 namespace ApartmentPlan {
 public static class VillaRoadRules {
  static string Key(Point p)=>Math.Round(p.X*100)+","+Math.Round(p.Y*100);
+ // Intersect the approach ray with the first nearby street, even when its
+ // centreline is split into many short samples. Never jump a nearer street.
+ internal static bool StraightEntrance(Point entry,Point inward,double reach,IList<ConstructionEdge> streets,out Point end){
+  end=default;double first=double.PositiveInfinity;bool transverse=false;
+  foreach(var street in streets){
+   var span=street.B-street.A;double cross=Layout.Cross(inward,span);
+   if(Math.Abs(cross)<1e-8)continue;
+   double t=Layout.Cross(street.A-entry,span)/cross,u=Layout.Cross(street.A-entry,inward)/cross;
+   if(t<=0||t>reach||u< -1e-7||u>1.0000001||t>first+1e-7)continue;
+   if(t<first-1e-7)transverse=false;
+   first=t;transverse|=Math.Abs(cross)>=.8*span.Length;
+  }
+  if(!transverse)return false;
+  end=entry+inward*first;return true;
+ }
  // Stop an entrance at its first street. Extending past that point can fold
  // the elbow back alongside the approach, producing two overlapping roads.
  internal static bool TrimEntrance(List<Point> path,IList<ConstructionEdge> streets){

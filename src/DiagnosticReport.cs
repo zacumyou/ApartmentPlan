@@ -9,7 +9,7 @@ public partial class PlanSystem {
  string failedLayoutInput;
  string failedLayoutStatus;
  readonly List<string> frontageDetails=new List<string>();
- static readonly HashSet<string> errorStatuses=new HashSet<string>{
+ static readonly HashSet<string> errorStatuses=new HashSet<string>{"AP.BrushShape",
   "AP.Error","AP.RoadPackMissing","AP.RoadAssetsInvalid","AP.CatalogFailed","AP.NetworkUnavailable","AP.FrontageRecalculate","AP.NativeBlocked",
   "AP.ParkingDecalMissing","AP.ParkingDecalRecalculate","AP.AccessIncomplete","AP.ParkingAccessIncomplete",
   "AP.InvalidBoundary","AP.InvalidAsset","AP.EntranceFit","AP.CurveFit","AP.ZoneFit","AP.ManualRoadFit",
@@ -23,7 +23,7 @@ public partial class PlanSystem {
     utc=DateTime.UtcNow,mod="ApartmentPlan",version=typeof(Mod).Assembly.GetName().Version.ToString(),
     build=typeof(Mod).Module.ModuleVersionId,gameVersion=UnityEngine.Application.version,
     status=Status,limit=LimitInfo,mode=Mode,planning=SharedPlanning(),layoutPending=LayoutPending,layoutOutdated=LayoutOutdated,
-    main=Mod.Options.MainNetwork,aisle=Mod.Options.AisleNetwork,walk=Mod.Options.WalkNetwork,
+    main=Mod.Options.MainNetwork,aisle=AisleNetworkId,walk=Mod.Options.WalkNetwork,
     buildingPattern=Mod.Options.BuildingPattern,allowMainTJunctions=Mod.Options.AllowMainTJunctions,
     selected=Selected.ToArray(),boundary=Boundary,entrances=Entrances,
     buildings=Draft?.Parcels.Count(p=>p.Kind==0),parking=Draft?.Parcels.Sum(p=>p.ParkingSpaces),

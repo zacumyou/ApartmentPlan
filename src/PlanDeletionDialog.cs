@@ -57,12 +57,11 @@ public partial class PlanSystem {
   if(demolitionCountdown>0)return "AP.DeleteDemolition";
   if(World.GetExistingSystemManaged<ToolSystem>()?.activeTool is ConstructionTool)return "AP.DeletePreview";
   if(deletionDialogOpen)return "AP.DeleteDialogOpen";
-  var stored=id>=0?Saved.Find(p=>p.Info.Number==id):null;
   if(id==DraftDeletion&&NativeCommitted)return "AP.DeleteBuilt";
   return CanDeleteTarget(id)?"AP.DeletePlanHint":"AP.DeleteNoTarget";
  }
  bool CanDeleteCurrent=>CanDeleteTarget(CurrentDeletionTarget);
- void ResetDeletionDialog(){deletionDialogGeneration++;deletionDialogOpen=false;deletePlanId=-1;deletePlanEntity=Entity.Null;deleteDraftSnapshot=null;Revision++;}
+ void ResetDeletionDialog(){releaseTarget=null;deletionDialogGeneration++;deletionDialogOpen=false;deletePlanId=-1;deletePlanEntity=Entity.Null;deleteDraftSnapshot=null;Revision++;}
  void ConfirmPlanDeletion(string value){
   int id=CurrentDeletionTarget;if(!string.IsNullOrEmpty(value)&&!int.TryParse(value,out id))return;
   if(!NativeBusy&&demolitionCountdown<=0&&World.GetExistingSystemManaged<ToolSystem>()?.activeTool is ConstructionTool)Activate();

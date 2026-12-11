@@ -200,9 +200,14 @@ if(args.Length>0&&(args[0]=="--performance"||args[0]=="--performance-timing"||ar
  result.LayoutTimings.Clear();var json=Newtonsoft.Json.JsonConvert.SerializeObject(result);var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
  Console.WriteLine("run="+run+" ms="+ms+" allocated="+allocated+" hash="+hash+" buildings="+result.Parcels.Count(p=>p.Kind==0));
  }return;}
+if(args.Length==2&&args[0]=="--brush"){BrushTests.Run(args[1]);return;}
 if(args.Length>0&&args[0]=="--villa-entrance-junction"){VillaTests.EntranceJunction();return;}
+if(args.Length>0&&args[0]=="--completion-wave"){CompletionWaveTests.Run();return;}
 if(args.Length>0&&args[0]=="--villa-existing"){VillaTests.ExistingRoads();return;}
 if(args.Length>0&&args[0]=="--villa-junction"){ConstructionTests.VillaJunction();ConstructionTests.VillaNodeSimplify();return;}
+if(args.Length>0&&args[0]=="--boundary-snap"){SnapTests.Run();return;}
+if(args.Length>0&&args[0]=="--tower-junctions"){TowerTests.JunctionTopology();return;}
+if(args.Length>0&&args[0]=="--tower-without-parking"){TowerTests.WithoutParking(args.Length>1?args[1]:null);return;}
 if(args.Length>0&&args[0]=="--tower-feedback"){TowerFeedbackTests.Run();return;}
 if(args.Length>0&&args[0]=="--tower"){TowerTests.Run();return;}
 if(args.Length>0&&args[0]=="--compound-road-policy"){
@@ -302,6 +307,8 @@ if(args.Length>0&&args[0]=="--court-infill"){CourtInfillTests.Run();return;}if(a
   if(args.Length>0&&args[0]=="--frame-work"){FrameWorkTests.Run();return;}
   if(args.Length>0&&args[0]=="--open-space-parking"){OpenSpaceParkingTests.Run();return;}
   if(args.Length>0&&args[0]=="--corners-editing"){CornerEditingTests.Run();return;}
+  if(args.Length>0&&args[0]=="--slab-variants"){JunctionStubTests.Variants();return;}
+  if(args.Length>0&&args[0]=="--master"){MasterPlanTests.Run();return;}
   if(args.Length>0&&args[0]=="--review"){ReviewTests.Run();return;}
   if(args.Length>0&&args[0]=="--codec"){Codec.Test();return;}
   if(args.Length>0&&args[0]=="--parking-traffic"){ParkingTrafficTests.Run();return;}
@@ -345,3 +352,10 @@ var box=new List<Point>{new Point(0,0),new Point(400,0),new Point(400,400),new P
   ReviewTests.Run();MasterPlanTests.Run();ParkingOptionsTests.Run();ParkingTrafficTests.Run();Codec.Test();SnapTests.Run();Console.WriteLine("Representative geometry checks passed; game runtime not tested.");
  }
 }
+
+
+
+
+
+
+

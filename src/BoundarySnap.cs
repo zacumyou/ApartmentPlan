@@ -10,6 +10,13 @@ public sealed class SnapResult {
  public Point Position,Axis;public int Kind;public bool Close;public readonly List<SnapEdge> Guides=new List<SnapEdge>();
 }
 public static class BoundarySnap {
+ // The metre settings are upper limits. At closer zoom, each configured metre
+ // corresponds to 1.5 screen pixels in the plane perpendicular to the view.
+ public static double ZoomScale(double depth,double projectionY,int pixelHeight,bool orthographic){
+  double span=orthographic?1:depth;
+  if(!(span>0)||!(projectionY>0)||pixelHeight<=0)return 1;
+  return Math.Min(1,3*span/(pixelHeight*projectionY));
+ }
  public static double Dot(Point a,Point b)=>a.X*b.X+a.Y*b.Y;
  public static Point Nearest(Point p,SnapEdge e){var d=e.B-e.A;double t=Dot(p-e.A,d)/Math.Max(.000001,Dot(d,d));return e.A+d*(e.Infinite?t:Math.Max(0,Math.Min(1,t)));}
  static bool OnEdge(Point p,SnapEdge e)=>e.Infinite||(Nearest(p,e)-p).Length<.01;

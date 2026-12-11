@@ -14,6 +14,8 @@ public struct PlanListState:IComponentData,ISerializable {
  public void Serialize<T>(T w) where T:IWriter{w.Write(Hidden);}
  public void Deserialize<T>(T r) where T:IReader{r.Read(out Hidden);}
 }
+// Map interaction is independent of a saved blueprint and its native buildings.
+public struct PlanManagementReleased:IComponentData,IEmptySerializable {}
 public struct PlanConstructionState:IComponentData,ISerializable {
  public int Applied;
  public void Serialize<T>(T w) where T:IWriter{w.Write(Applied);}

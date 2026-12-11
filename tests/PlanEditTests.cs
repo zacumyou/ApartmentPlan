@@ -5,6 +5,13 @@ using ApartmentPlan;
 static class PlanEditTests {
  static void Check(bool value,string label){if(!value)throw new Exception(label);Console.WriteLine("PASS "+label);}
  public static void Run(){
+  Check(new[]{"TowerRulesJson","TowerSurface","TowerEntranceSurface","TowerParkingAsset","TreeSpeciesJson"}.All(k=>PlanEditCodec.PlanSetting(k,typeof(string)))&&
+   new[]{"AutoCalculate","SnapDistance","ShowSaved","EditOpacity","DebugLogging","NetworkDefaultsVersion","ViewDistance"}.All(k=>!PlanEditCodec.PlanSetting(k,typeof(int)))&&
+   !PlanEditCodec.PlanSetting("TowerSelectedAssetsJson",typeof(string)),"plan settings preserve tower rules without replacing player preferences");
+  Plan Row(int count,int y)=>new Plan{Parcels=Enumerable.Range(0,count).Select(x=>new Parcel{Kind=0,X=x*20,Y=y,W=16,D=16}).ToList()};
+  var first=Row(100,0);var next=Row(80,25);
+  Check(new LayoutVariation(first,0).Accept(next)&&!new LayoutVariation(next,1).Accept(Row(64,50)),"successive alternatives retain at least 80 percent of initial count");
+  Check(!new LayoutVariation(first,0).Accept(Row(100,1)),"tiny shifts are not alternatives");
   var boundary=new[]{new Point(0,0),new Point(220,0),new Point(220,300),new Point(0,300)};
   var entries=new[]{new Point(80,0),new Point(150,300)};
   var assets=new[]{new Asset{Id="도안자이 시험",Width=40,Depth=16,Height=45,Homes=80}};
@@ -22,6 +29,15 @@ static class PlanEditTests {
   Check(Convert.ToInt32(restored.Settings["MainRoadCurveRadius"])==80&&Convert.ToDouble(restored.Settings["ParkingDecalGap"])==.5,"edit codec preserves plan settings");
   var wire=new Codec();foreach(var value in encoded)new PlanEditByte{Value=value}.Serialize(wire);wire.Reset();var bytes=new byte[encoded.Length];for(int i=0;i<bytes.Length;i++){var item=new PlanEditByte();item.Deserialize(wire);bytes[i]=(byte)item.Value;}
   Check(bytes.SequenceEqual(encoded)&&PlanEditCodec.Decode(bytes).Draft.Homes==plan.Homes,"edit companion buffer roundtrip through production serializers");
+  Check(PlanNumbers.Resolve(new[]{7,7,1,0,-1,2,7}).SequenceEqual(new[]{7,3,1,0,4,2,5}),"duplicate and sentinel IDs cannot select another record");
+  Check(PlanNumbers.Next(new[]{1,int.MaxValue})==2,"new plan number handles maximum legacy ID");
+  Check(PlanEditData.Readable(restored),"valid legacy record remains editable");
+  var broken=PlanEditCodec.Decode(encoded);broken.AppliedPlans=new List<Plan>{null};
+  Check(!PlanEditData.Readable(broken)&&PlanEditData.Readable(restored),"corrupt compound isolated");
+  broken.AppliedPlans=null;broken.Pending=new PlanEditData();
+  Check(!PlanEditData.Readable(broken),"malformed pending draft cannot replace original");
+  broken.Pending=null;broken.Draft.ConstructionRoutes.Add(null);
+  Check(!PlanEditData.Readable(broken),"malformed road isolated before edit");
   var archive=PlanArchive.Encode(data,encoded);
   var header=PlanArchive.Header(i=>archive[i],archive.Length);
   Check(header.NativeCommitted&&header.Exclusions.Count==1&&header.Parking==plan.Parcels.Sum(r=>r.ParkingSpaces),"archive header selection, ownership and parking");
@@ -56,6 +72,7 @@ static class PlanEditTests {
    var cursor=new Point((x-8)*256+50,(y-8)*256+50);
    CheckPick(grid.Query(cursor,cursor),y*16+x);
   }
+  Check(grid.Query(new Point(-1e15,0),new Point(1e15,0)).Count==256,"invalid ray falls back to bounded search");
   var diagonal=grid.Query(new Point(-2048,-2048),new Point(2048,2048)).ToArray();
   Check(diagonal.SequenceEqual(Enumerable.Range(0,16).Select(i=>i*17)),"256 plots: vertical ray checks 1, diagonal ray checks 16, original order preserved");
   Check(grid.Query(new Point(2048,2048),new Point(-2048,-2048)).SequenceEqual(diagonal),"reverse ray preserves candidates");

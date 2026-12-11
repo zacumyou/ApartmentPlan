@@ -176,7 +176,8 @@ internal sealed partial class ResidentialLayout {
   // zoning band. Independent end lines follow each court and available street.
   for(int pass=mixed&&missing.Count>0?-1:0;pass<(o.EdgeInfill?2:1);pass++){
    int stride=pass==0?4:2;
-   for(int iy=1;iy<ny-1&&!Full;iy+=stride)for(int ix=1;ix<nx-1&&!Full;ix+=stride){
+   for(int sy=1;sy<ny-1&&!Full;sy+=stride)for(int sx=1;sx<nx-1&&!Full;sx+=stride){
+    int ix=o.Variation?.Scan(sx,nx,stride,true)??sx,iy=o.Variation?.Scan(sy,ny,stride,false)??sy;
     if(pass<0&&missing.Count==0)break;
     if(map[ix,iy]!=Green)continue;
     int total=exact.Count(r=>r.Kind==0),vertical=exact.Count(r=>r.Kind==0&&r.D>r.W);

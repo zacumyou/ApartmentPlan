@@ -40,8 +40,9 @@ public partial class PlanSystem {
  internal bool CompoundEditing=>EditingPlan>=0&&Saved.Any(p=>p.Info.Number==EditingPlan&&IsBuilt(p));
  internal List<Plan> AppliedCompoundPlans(){var stored=Saved.Find(p=>p.Info.Number==EditingPlan);return stored?.Edit?.AppliedPlans??new List<Plan>{stored?.Edit?.Draft};}
  bool SaveCompoundPending(bool notify=true){
-  if(!CompoundEditing)return false;var stored=Saved.Find(p=>p.Info.Number==EditingPlan);if(stored?.Edit==null)return true;
-  var edit=ReadEdit(stored.Entity);var pending=PlanEditCodec.Decode(CaptureEdit());pending.NativeCommitted=false;pending.Name=edit.Name;edit.Pending=pending;
+  if(!CompoundEditing)return false;var stored=Saved.Find(p=>p.Info.Number==EditingPlan);var edit=ReadEdit(stored.Entity);
+  if(edit==null){Status="AP.LegacyUneditable";return false;}
+  var pending=PlanEditCodec.Decode(CaptureEdit());pending.NativeCommitted=false;pending.Name=edit.Name;edit.Pending=pending;
   WriteCompoundEdit(stored,edit);if(notify)Status="AP.CompoundPendingSaved";Revision++;return true;
  }
  void WriteCompoundEdit(StoredPlan stored,PlanEditData edit){var bytes=PlanEditCodec.Encode(edit);WriteArchive(stored.Entity,PlanArchive.EncodeCompound(edit,bytes));stored.Edit=edit;RebuildPickIndex();}
@@ -64,6 +65,6 @@ public partial class PlanSystem {
   for(int i=0;i<Boundary.Count;i++){var a=Boundary[i];var b=Boundary[(i+1)%Boundary.Count];shapes.Add(new PlanShape{A=new Unity.Mathematics.float3((float)a.X,Elevation,(float)a.Y),B=new Unity.Mathematics.float3((float)b.X,Elevation,(float)b.Y),Width=.5f,Kind=7});}
   stored.Shapes.Clear();for(int i=0;i<shapes.Length;i++)stored.Shapes.Add(shapes[i]);var info=stored.Info;info.Area=(float)Draft.Area;info.Homes=applied.Sum(p=>p.Homes);info.Far=info.Area>0?(float)(applied.Sum(p=>p.Parcels.Where(x=>x.Kind==0).Sum(x=>x.FloorArea))/info.Area*100):0;stored.Info=info;EntityManager.SetComponentData(stored.Entity,info);
  }
- internal bool ExistingCompoundPoint(Point world)=>CompoundApplying&&AppliedCompoundPlans().Any(p=>Layout.Inside(p.Local(world),p.Boundary));
+ internal bool ExistingCompoundPoint(Point world)=>CompoundApplying&&AppliedCompoundPlans().Any(p=>p!=null&&CompoundAdditions.Covers(p,world));
 }
 }

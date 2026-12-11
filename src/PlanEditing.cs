@@ -12,9 +12,15 @@ public partial class PlanSystem {
  internal int SelectedPlan=-1,EditingPlan=-1,HoverPlan=-1;
 
  internal StoredPlan SelectedStored=>Saved.Find(p=>p.Info.Number==SelectedPlan);
+ // One contract for capture and restore. Mode-specific choices belong to
+ // the draft, while UI, input, version and diagnostic preferences belong to the player.
+ static readonly PropertyInfo[] PlanProperties=typeof(Settings)
+  .GetProperties(BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly)
+  .Where(p=>p.CanRead&&p.CanWrite&&PlanEditCodec.PlanSetting(p.Name,p.PropertyType)).ToArray();
+ Dictionary<string,object> PlanSettings()=>PlanProperties.ToDictionary(p=>p.Name,p=>p.GetValue(Mod.Options));
+ string DraftSettingsKey()=>JsonConvert.SerializeObject(PlanSettings());
  PlanEditData CurrentEdit(){
-  var settings=new Dictionary<string,object>();foreach(var p in typeof(Settings).GetProperties(BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly))
-   if(p.Name!="DebugLogging"&&p.CanRead&&p.CanWrite&&(p.PropertyType.IsPrimitive||p.Name=="VillaMainNetwork"||p.Name=="MainNetwork"||p.Name=="AisleNetwork"||p.Name=="WalkNetwork"||p.Name=="TreeSpeciesJson"||p.Name.StartsWith("Tower",StringComparison.Ordinal)))settings[p.Name]=p.GetValue(Mod.Options);
+  var settings=PlanSettings();
   return new PlanEditData{VillaConnections=VillaConnections,Boundary=Boundary,Entrances=Entrances,Zones=Zones,Ramps=Ramps,Roads=Roads,Draft=Draft,Selected=Selected.ToArray(),Elevation=Elevation,NativeCommitted=NativeCommitted,Settings=settings};
  }
  byte[] CaptureEdit()=>PlanEditCodec.Encode(CurrentEdit());
@@ -30,7 +36,7 @@ public partial class PlanSystem {
     for(int i=0;i<b.Length;i++){int value=b[i].Value;if(value<0||value>255)return null;bytes[i]=(byte)value;}
     d=PlanEditCodec.Decode(bytes);
    }
-   return d?.Version==1&&d.Boundary!=null&&Layout.Valid(d.Boundary)&&d.Entrances!=null&&d.Draft!=null?d:null;
+   return PlanEditData.Readable(d)?d:null;
   }catch(Exception ex){Trace.Failure("restore.edit",ex);return null;}
  }
  void WriteArchive(Entity e,int[] words){
@@ -54,25 +60,40 @@ public partial class PlanSystem {
   var words=PlanArchive.Encode(edit,bytes);
   WriteArchive(e,words);stored.Summary=PlanEditSummary.From(edit);stored.LoadEdit=()=>ReadEdit(e);
  }
- internal void InspectPlan(int id){if(!Saved.Any(p=>p.Info.Number==id))return;NativeAuditAvailable=false;SelectedPlan=id;if(Status=="AP.LimitSavedPlans")Status="AP.Ready";Open=false;Focused=false;Exit();SelectCompoundInfo();Revision++;}
+ internal void InspectPlan(int id,bool fromLibrary=false){if(!Saved.Any(p=>p.Info.Number==id&&(!p.Released||fromLibrary&&!p.Hidden)))return;NativeAuditAvailable=false;SelectedPlan=id;if(Status=="AP.LimitSavedPlans")Status="AP.Ready";Open=false;Focused=false;Exit();SelectCompoundInfo();Revision++;}
  void EditStored(){
-  CancelCompoundReplacement();RestoreCompoundDraft();CancelLayout();LayoutOutdated=false;Mod.Options.GenerateSurfaceParking=true;Mod.Options.ParkingInOpenSpace=false;
-  var stored=SelectedStored;if(stored==null)return;Catalog();var original=ReadEdit(stored.Entity);var d=original?.Pending??original;
+  
+  var stored=SelectedStored;if(stored==null)return;Catalog();var original=ReadEdit(stored.Entity);
+  // A missing legacy buffer permits boundary-only editing. A damaged payload must not be overwritten.
+  if(original==null&&EntityManager.HasBuffer<PlanEditByte>(stored.Entity)&&EntityManager.GetBuffer<PlanEditByte>(stored.Entity,true).Length>0){Status="AP.LegacyUneditable";return;}
+  var d=stored.Released?original:original?.Pending??original;
   var boundary=d?.Boundary??StoredBoundary(stored);if(!Layout.Valid(boundary)){Status="AP.LegacyUneditable";return;}
+  CancelCompoundReplacement();RestoreCompoundDraft();CancelLayout();waitForSiteCalculation=false;villaBoundaryDirty=false;LayoutOutdated=false;Mod.Options.GenerateSurfaceParking=true;Mod.Options.ParkingInOpenSpace=false;
   Boundary.Clear();Boundary.AddRange(boundary);Entrances.Clear();VillaConnections.Clear();Zones.Clear();Ramps.Clear();ClearRoadEdit();ZonePoints.Clear();Preview.Clear();ReplacementIndex=-1;
-  NativeAuditAvailable=false;EditingPlan=stored.Info.Number;SelectedPlan=-1;NativeCommitted=false;
+  NativeAuditAvailable=false;EditingPlan=stored.Released?-1:stored.Info.Number;SelectedPlan=-1;NativeCommitted=false;
   Elevation=d?.Elevation??stored.Shapes[0].A.y;
   if(d!=null){
    VillaConnections.AddRange(d.VillaConnections??new List<VillaConnection>());Entrances.AddRange(d.Entrances);Zones.AddRange(d.Zones??new List<ManualZone>());Ramps.AddRange(d.Ramps??new List<Parcel>());Roads.AddRange(d.Roads??new List<ManualRoad>());
    Selected.Clear();foreach(var id in d.Selected??new string[0])if(Assets.Any(a=>a.Id==id))Selected.Add(id);
-   Mod.Options.ParkingInOpenSpace=false;Mod.Options.PlanMode=0;Mod.Options.GrassSurfaces=false;Mod.Options.VillaTreeDensity=30;Mod.Options.TreePlacementMode=0;Mod.Options.BuildingPattern=0;Mod.Options.AllowMainTJunctions=true;
+   Mod.Options.ParkingInOpenSpace=false;Mod.Options.PlanMode=0;Mod.Options.SlabAngle=0;Mod.Options.GrassSurfaces=false;Mod.Options.VillaTreeDensity=30;Mod.Options.TreePlacementMode=0;Mod.Options.BuildingPattern=0;Mod.Options.AllowMainTJunctions=true;
    // Old villa saves used the shared main-road preference; preserve their selection.
+   Mod.Options.VillaRoadOverlap=0; // Do not inherit overlap permission from another site.
+   Mod.Options.VillaBoundaryOverflow=0; // Absent in plans saved before 0.1.213.
+   Mod.Options.VillaAisleNetwork="Alley"; // Older villas always used the built-in alley.
    Mod.Options.VillaMainNetwork=d.Settings!=null&&!d.Settings.ContainsKey("VillaMainNetwork")&&d.Settings.TryGetValue("MainNetwork",out var oldVillaMain)?Convert.ToString(oldVillaMain):"Small Road";
-   foreach(var pair in d.Settings??new Dictionary<string,object>()){var property=typeof(Settings).GetProperty(pair.Key);if(pair.Key!="DebugLogging"&&property?.CanWrite==true&&(property.PropertyType.IsPrimitive||pair.Key=="TowerParkingAsset"||pair.Key=="VillaMainNetwork"||pair.Key=="MainNetwork"||pair.Key=="AisleNetwork"||pair.Key=="WalkNetwork"||pair.Key=="TreeSpeciesJson"))try{property.SetValue(Mod.Options,Convert.ChangeType(pair.Value,property.PropertyType,System.Globalization.CultureInfo.InvariantCulture));}catch{}}
+   if(d.Settings!=null)foreach(var property in PlanProperties){
+    if(!d.Settings.TryGetValue(property.Name,out var value)||value==null)continue;
+    try{
+     var converted=Convert.ChangeType(value,property.PropertyType,System.Globalization.CultureInfo.InvariantCulture);
+     if(converted is float f&&(float.IsNaN(f)||float.IsInfinity(f))||converted is double n&&(double.IsNaN(n)||double.IsInfinity(n)))continue;
+     if(property.Name=="PlanMode"&&((int)converted<0||(int)converted>2))continue;
+     property.SetValue(Mod.Options,converted);
+    }catch(Exception ex) when(ex is FormatException||ex is InvalidCastException||ex is OverflowException){Trace.Event("restore.invalidSetting",property.Name);}
+   }
    bool parkingReset=Mod.Options.ParkingInOpenSpace;Mod.Options.ParkingInOpenSpace=false;
-   string savedAisle=Mod.Options.AisleNetwork;
-   ApplyNetworkPreferences();Draft=d.Draft;RenderDraft();Mode=IsBuilt(stored)?"edit":"preview";
-   LayoutOutdated=!NativeCommitted&&(parkingReset||savedAisle!=Mod.Options.AisleNetwork);
+   string savedAisle=AisleNetworkId;
+   ApplyNetworkPreferences();Draft=d.Draft;RenderDraft();Mode=!stored.Released&&IsBuilt(stored)?"edit":"preview";
+   LayoutOutdated=!NativeCommitted&&(parkingReset||savedAisle!=AisleNetworkId);
    Status=LayoutOutdated?(parkingReset?"AP.CalculationNeeded":"AP.NetworkRecalculate"):"AP.EditingSaved";
   }else{Draft=null;Mode="entrance";Status="AP.LegacyEdit";}
   Entrance=Entrances.Count>0?(Point?)Entrances[0]:null;EntranceLength=Mod.Options.EntranceLength;Open=true;Activate();Trace.Event("plan.edit.open","id="+EditingPlan+" mode="+Mode);Revision++;
@@ -86,13 +107,15 @@ public partial class PlanSystem {
   if(GrassEnabled&&!EntityManager.HasComponent<PlanGrassWork>(stored.Entity))EntityManager.AddComponentData(stored.Entity,new PlanGrassWork{State=0});
   RestoreGrowableProtection();
   FinishCompoundAddition(stored);
+  // Only the final construction callback arrives here, never the road checkpoint.
+  Wave.Start(Draft,Elevation,true,UnityEngine.Time.realtimeSinceStartupAsDouble);
   ForgetCachedPlan(stored.Info.Number);ResetPlanningInputs();InspectPlan(stored.Info.Number);NativeAuditAvailable=true;
   Trace.Event("plan.construction.recorded","id="+stored.Info.Number);
   QueueStoredAudit(stored.Info.Number);
  }
  void BuildStored(){
-  var stored=SelectedStored;if(stored==null||IsBuilt(stored))return;
-  EditStored();if(EditingPlan!=stored.Info.Number||!Open)return;if(Draft!=null)BeginConstruction();else Status="AP.LegacyBuild";
+  var stored=SelectedStored;if(stored==null||!stored.Released&&IsBuilt(stored))return;
+  EditStored();if(EditingPlan!=(stored.Released?-1:stored.Info.Number)||!Open)return;if(Draft!=null)BeginConstruction();else Status="AP.LegacyBuild";
  }
  void BeginConstruction(){
   FrontageEvidence.Clear();FrontageMissing=0;
@@ -124,6 +147,11 @@ public partial class PlanSystem {
   Mode="preview";Status="AP.NativeChecking";World.GetOrCreateSystemManaged<Game.Tools.ToolSystem>().activeTool=World.GetOrCreateSystemManaged<ConstructionTool>();
  }
  internal static List<Point> StoredBoundary(StoredPlan p)=>p.Shapes.Where(s=>s.Kind==7&&Math.Abs(s.Width-.5f)<.001f).Select(s=>new Point(s.A.x,s.A.z)).ToList();
- internal object StoredSummary(StoredPlan p)=>p==null?null:new{listed=!p.Hidden,name=p.Summary?.Name,canDelete=CanDeleteTarget(p.Info.Number),deleteReason=DeletionReason(p.Info.Number),parked=p.Info.Number==occupancyPlan?ParkedCount:null,occupiedHomes=p.Info.Number==occupancyPlan?OccupiedHomes:null,parkingCapacity=p.Info.Number==occupancyPlan?LiveParkingCapacity:null,homeCapacity=p.Info.Number==occupancyPlan?LiveHomeCapacity:null,owned=OwnedObjects(p).Count,id=p.Info.Number,area=p.Info.Area,far=p.Info.Far,homes=p.Info.Homes,built=WasConstructed(p.Entity)||p.Summary?.NativeCommitted==true,buildings=p.Summary?.Buildings??p.Shapes.Count(s=>s.Kind==0),parking=p.Summary?.Parking,editable=p.BoundaryEditable,legacy=p.Summary==null};
+ internal object StoredSummary(StoredPlan p)=>p==null?null:new{listed=!p.Hidden,name=p.Summary?.Name,canDelete=CanDeleteTarget(p.Info.Number),deleteReason=DeletionReason(p.Info.Number),parked=p.Info.Number==occupancyPlan?ParkedCount:null,occupiedHomes=p.Info.Number==occupancyPlan?OccupiedHomes:null,parkingCapacity=p.Info.Number==occupancyPlan?LiveParkingCapacity:null,homeCapacity=p.Info.Number==occupancyPlan?LiveHomeCapacity:null,owned=p.Released?0:OwnedObjects(p).Count,id=p.Info.Number,area=p.Info.Area,far=p.Info.Far,homes=p.Info.Homes,built=!p.Released&&IsBuilt(p),buildings=p.Summary?.Buildings??p.Shapes.Count(s=>s.Kind==0),parking=p.Summary?.Parking,editable=p.BoundaryEditable,legacy=p.Summary==null};
 }
 }
+
+
+
+
+

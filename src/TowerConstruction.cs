@@ -5,7 +5,8 @@ namespace ApartmentPlan {
 // Split original cubics at branch attachments without tessellating road bends.
 public static class TowerConstruction {
  public static bool Straight(PlanBezier c)=>Math.Abs(Layout.Cross(c.D-c.A,c.B-c.A))<.0001&&Math.Abs(Layout.Cross(c.D-c.A,c.C-c.A))<.0001;
- public static List<ConstructionCourse> Create(Plan p){
+ public static List<ConstructionCourse> Create(Plan p)=>Create(p,null,out _);
+ internal static List<ConstructionCourse> Create(Plan p,IList<Point[]> excluded,out bool squared){
   var source=p.Routes.Concat(p.ConstructionRoutes).SelectMany(r=>r.Curves.Select(c=>new ConstructionCourse{Use=r.Use,Width=r.Width,Curved=!Straight(c),Curve=new PlanBezier{A=p.World(c.A),B=p.World(c.B),C=p.World(c.C),D=p.World(c.D)}})).ToList();
   JoinOppositeEnds(source);
   // Canonicalize before intersection cuts and duplicate detection, not after them.
@@ -15,8 +16,9 @@ public static class TowerConstruction {
   foreach(var item in source){var c=item.Curve;var a=Canon(c.A,item.Use=="pedestrian");var d=Canon(c.D,item.Use=="pedestrian");c.B=c.B+(a-c.A);c.C=c.C+(d-c.D);c.A=a;c.D=d;if(!item.Curved)item.Curve=TowerGeometry.Line(a,d);}
   var result=new List<ConstructionCourse>();var keys=new HashSet<string>();
   string Key(Point q)=>Math.Round(q.X,4)+":"+Math.Round(q.Y,4);
+  var crossings=TowerJunctions.CurveCuts(source);
   foreach(var c in source.OrderBy(c=>c.Use=="main"?0:c.Use=="turnaround"?1:2)){
-   var cuts=new List<double>{0,1};var d=c.Curve.D-c.Curve.A;double dd=SiteFrame.Dot(d,d);if(dd<.000001)continue;
+   var cuts=new List<double>{0,1};if(crossings.TryGetValue(c,out var extra))cuts.AddRange(extra);var d=c.Curve.D-c.Curve.A;double dd=SiteFrame.Dot(d,d);if(dd<.000001)continue;
    if(c.Curved){
     foreach(var q in canonical[c.Use=="pedestrian"]){
      if(!c.Curve.NearBounds(q,.001)||(q-c.Curve.A).Length<.001||(q-c.Curve.D).Length<.001)continue;
@@ -33,7 +35,10 @@ public static class TowerConstruction {
   // differences before native node creation and connectivity validation.
   foreach(var course in result){var c=course.Curve;var a=Canon(c.A,course.Use=="pedestrian");var d=Canon(c.D,course.Use=="pedestrian");c.B=c.B+(a-c.A);c.C=c.C+(d-c.D);c.A=a;c.D=d;}
   keys.Clear();result=result.Where(course=>{var c=course.Curve;var a=Key(c.A);var b=Key(c.D);var key=(course.Use=="pedestrian"?"walk/":"road/")+(String.CompareOrdinal(a,b)<0?a+"/"+b:b+"/"+a)+"/"+Key(c.At(.5));return keys.Add(key);}).ToList();
+  TowerJunctions.AttachFreeEnds(result);
   MergeCloseJunctions(result);
+  squared=p.TowerAlgorithmVersion<2&&TowerRightAngles.Apply(p,result,excluded);
+  if(squared)MergeCloseJunctions(result);
   return result;
  }
  // Pair only free aisle ends aimed at opposite sides of the same main span.
@@ -167,7 +172,7 @@ public static class TowerConstruction {
  }
  internal static void MergeCloseJunctions(List<ConstructionCourse> roads,bool tower=true,Plan slab=null){
   var candidates=roads.Where(r=>r.Use!="pedestrian"&&Straight(r.Curve)&&
-   (r.Curve.D-r.Curve.A).Length<=Math.Min(4,r.Width*.5)+1e-6).ToArray();
+   (r.Curve.D-r.Curve.A).Length<=Math.Min(4,r.Width*.5)+(tower ? .0001 : 1e-6)).ToArray();
   if(candidates.Length==0)return;
   Point Node(Point p)=>new Point(Math.Round(p.X,5),Math.Round(p.Y,5));
   var incident=new Dictionary<Point,List<ConstructionCourse>>();
@@ -180,18 +185,39 @@ public static class TowerConstruction {
   foreach(var link in candidates){
    var a=Node(link.Curve.A);var b=Node(link.Curve.D);
    if(!incident.TryGetValue(a,out var left)||!incident.TryGetValue(b,out var right))continue;
-   double length=(b-a).Length;
+   if(!left.Contains(link)||!right.Contains(link))continue;
+   double length=(link.Curve.D-link.Curve.A).Length;
+   if(length>Math.Min(4,link.Width*.5)+(tower ? .0001 : 1e-6))continue;
+   // Remove an unnecessary subdivision beside a junction without moving the
+   // junction, changing the lane type, or approximating a bend.
+   if(tower&&(left.Count==2&&right.Count>=3||right.Count==2&&left.Count>=3)){
+    bool removeLeft=left.Count==2;
+    var from=removeLeft?a:b;var keep=removeLeft?right:left;
+    var next=(removeLeft?left:right).FirstOrDefault(r=>r!=link);
+    if(next!=null&&!next.Curved&&next.Use==link.Use&&next.Width==link.Width&&!keep.Contains(next)){
+     bool starts=Node(next.Curve.A).Equals(from);
+     var middle=starts?next.Curve.A:next.Curve.D;var far=starts?next.Curve.D:next.Curve.A;
+     var pinned=removeLeft?link.Curve.D:link.Curve.A;
+     if((VillaGeometry.Nearest(middle,pinned,far)-middle).Length<.0001){
+      next.Curve=starts?TowerGeometry.Line(pinned,far):TowerGeometry.Line(far,pinned);
+      keep.Remove(link);keep.Add(next);incident.Remove(from);roads.Remove(link);continue;
+     }
+    }
+   }
    // Absorb a tiny transition into the next span, keeping the junction fixed.
    if(tower&&length<=Math.Min(.5,link.Width/8)&&left.Count>=2&&right.Count>=2&&(left.Count==2||right.Count==2)){
     bool removeStart=left.Count==2;
-    var from=removeStart?a:b;var to=removeStart?b:a;
+    var from=removeStart?a:b;
+    // Rounded coordinates are lookup keys only; native endpoints must share
+    // the same full-precision position as the surviving junction.
+    var to=removeStart?link.Curve.D:link.Curve.A;
     var keep=removeStart?right:left;
     var next=(removeStart?left:right).FirstOrDefault(r=>r!=link);
     if(next==null||next.Use!=link.Use||next.Width!=link.Width||keep.Contains(next))continue;
     var curve=next.Curve;
     if((curve.D-curve.A).Length<8*length)continue;
-    if(Node(curve.A).Equals(from)){curve.B=curve.B+(to-from);curve.A=to;}
-    else{curve.C=curve.C+(to-from);curve.D=to;}
+    if(Node(curve.A).Equals(from)){curve.B=curve.B+(to-curve.A);curve.A=to;}
+    else{curve.C=curve.C+(to-curve.D);curve.D=to;}
     if(!next.Curved)next.Curve=TowerGeometry.Line(curve.A,curve.D);
     keep.Remove(link);keep.Add(next);incident.Remove(from);roads.Remove(link);
     continue;

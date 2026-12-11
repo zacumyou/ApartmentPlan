@@ -23,8 +23,12 @@ static class NativeGeometryTests {
   Check(outline.Any(v=>(v-new Point(20,0)).Length<.001)&&outline.Any(v=>(v-new Point(20,10)).Length<.001),"road contact was rounded");
   var fixture=JObject.Parse(File.ReadAllText("ApartmentPlan/docs/enhancement-compact.json"));var plan=fixture["Plan"].ToObject<Plan>();var generated=ConstructionCurves.Create(plan);var graph=ConstructionGraph.Create(plan,false);
   Check(generated.Any(c=>c.Curved)&&generated.Count<graph.Count,"production curve not consolidated");
-  var nodes=new List<Point>();foreach(var c in generated)foreach(var end in new[]{c.Curve.A,c.Curve.D})if(!nodes.Any(v=>(v-end).Length<.03))nodes.Add(end);
-  var reached=new HashSet<int>{0};bool more=true;while(more){more=false;foreach(var c in generated){int a=nodes.FindIndex(v=>(v-c.Curve.A).Length<.03),b=nodes.FindIndex(v=>(v-c.Curve.D).Length<.03);if(reached.Contains(a))more|=reached.Add(b);if(reached.Contains(b))more|=reached.Add(a);}}
+  // Native paths terminate outside road ribbons. Only vehicle endpoints
+  // share nodes with the road graph. Walk clearance is tested separately.
+  var vehicles=generated.Where(c=>c.Use!="pedestrian").ToList();
+  Check(vehicles.Count>0,"no vehicle courses");
+  var nodes=new List<Point>();foreach(var c in vehicles)foreach(var end in new[]{c.Curve.A,c.Curve.D})if(!nodes.Any(v=>(v-end).Length<.03))nodes.Add(end);
+  var reached=new HashSet<int>{0};bool more=true;while(more){more=false;foreach(var c in vehicles){int a=nodes.FindIndex(v=>(v-c.Curve.A).Length<.03),b=nodes.FindIndex(v=>(v-c.Curve.D).Length<.03);if(reached.Contains(a))more|=reached.Add(b);if(reached.Contains(b))more|=reached.Add(a);}}
   Check(reached.Count==nodes.Count,"production curved graph disconnected");
   File.WriteAllText("ApartmentPlan/docs/native-geometry.json",JsonConvert.SerializeObject(new{Plan=plan,Before=graph,Courses=generated,Surfaces=plan.Parcels.Where(q=>q.Kind==0||q.Kind==8||q.Kind==2||q.Kind==1&&q.InvisibleRoad).Select(q=>new{Kind=q.Kind,Outline=SurfaceOutline.Create(q,plan.Parcels,2)}),Buildings=plan.Parcels.Count(q=>q.Kind==0),Parking=plan.Parcels.Sum(q=>q.ParkingSpaces)}));
   Console.WriteLine("PASS native geometry: isolated cubic 1 course, branched cubic 2 + branch, exact shape, connected production graph "+graph.Count+" -> "+generated.Count+" courses, rounded four-chord corners/contact preservation");

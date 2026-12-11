@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ApartmentPlan;
@@ -120,3 +120,4 @@ static class NetworkReplacementTests {
   Console.WriteLine("PASS scoped road children allowed; foreign objects, buildings and their children, missing roots, owner cycles and unreplaced nodes blocked. Synthetic ownership fixture, not game preview.");
  }
 }
+

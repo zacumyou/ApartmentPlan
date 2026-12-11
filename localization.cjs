@@ -1,4 +1,30 @@
 const fs=require('fs'),path=require('path');const root=__dirname;const en={},ko={};function add(k,e,v){en[k]=e;ko[k]=v}
+add("AP.FilterSize","Lot size (cells)","필지 크기(칸)");
+add("AP.FilterPack","Package","패키지");
+add("AP.FilterSource","Source","출처");
+add("AP.NoPack","No package","패키지 없음");
+add("AP.BuiltinAsset","Built-in","게임 내장");
+add("AP.LocalAsset","Local","로컬");
+add("AP.SlabAngle","Layout angle","단지 배치 각도");
+add("AP.CalculatePlan","Calculate layout","계획도 계산");
+add("AP.Polygon","Polygon","다각형");
+add("AP.Brush","Brush","브러시");
+add("AP.BrushDiameter","Diameter","지름");
+add("AP.BrushShape","Could not finish this area. Undo the last stroke or simplify the boundary.","구역을 확정할 수 없습니다. 마지막 붓질을 취소하거나 경계를 단순하게 그려 주세요.");
+add('AP.Tower.NoParking','No parking lot','주차장 없음');
+add("AP.alternateLayout","New layout","다른 배치");
+add("AP.CalculatingAlternative","Finding a new layout","다른 배치 계산 중");
+add("AP.NoAlternative","No different layout fit these settings. The current layout was kept.","조건에 맞는 다른 배치를 찾지 못해 현재 배치를 유지했습니다.");
+add('AP.Detail.Parking','Parking','주차장');
+add('AP.Detail.Buildings','Building layout','건물 배치');
+add('AP.Detail.Facilities','Amenities','부대시설');
+add('AP.Detail.Roads','Roads and entrances','도로와 입구');
+add('AP.Detail.Turns','Turnarounds','회차로');
+add('AP.Detail.Paths','Footpaths','산책로');
+add('AP.Detail.Junctions','Path junctions','보행로 접속');
+add('AP.Detail.Links','Links and shortcuts','연결로와 샛길');
+add('AP.Detail.Surfaces','Ground surfaces','바닥 마감');
+add('AP.Detail.Networks','Road selection','도로 선택');
 add('AP.MoreRules','Detailed settings','세부 조절');
 add('AP.Option.GenerateSurfaceParking','Generate surface parking (slab apartments)','지상 주차장 생성 (판상형 아파트)');
 add('AP.Desc.GenerateSurfaceParking','Turn off to omit generated parking bays. Building access roads and paths remain. Parking built into selected assets is unchanged.','끄면 계획도의 주차면을 생성하지 않습니다. 건물 진입 도로와 보행로는 유지되며, 선택한 에셋 자체에 포함된 주차장은 바뀌지 않습니다.');
@@ -77,6 +103,8 @@ add("AP.Villa.Geometry","Geometry envelope","형상 외곽 크기");
 add("AP.Villa.Rules","Low-rise layout","빌라 배치 조건");
 add("AP.Villa.Mesh","Use geometry-based spacing","형상 크기 기준으로 촘촘하게 배치");
 add("AP.Villa.MeshHint","Alley roads serve housing rows. Geometry bounds limit compression; native placement errors remain visible.","주택열 사이는 골목길로 연결합니다. 형상 외곽보다 좁히지 않으며 실제 배치 오류는 미리보기에서 확인합니다.");
+add("AP.Villa.BoundaryOverflow","Building overhang past boundary","건물 경계 초과 허용 폭");
+add("AP.Villa.RoadOverlap","Road overlap","도로 겹침 허용 폭");
 add("AP.Villa.Gap","Minimum building gap","건물 간 최소 여유");
 add("AP.Villa.Reduction","Maximum lot spacing reduction","부지 간격 최대 축소량");
 add("AP.Villa.MainSpacing","Main road spacing","중앙도로 간격");
@@ -323,6 +351,9 @@ add('AP.AlreadyBuilt','Already placed','배치 완료');
 add('AP.LegacyBuild','This older plan needs entrances and assets selected before construction. The original overlay stays visible.','이전 형식은 입구와 에셋을 지정해 재계산한 후 배치할 수 있습니다. 원래 계획 표시는 유지됩니다.');
 add('AP.nativeApply','Confirm placement','실제 배치 확정');
 add('AP.NativeReady','Preview checked. Confirm placement to build the city objects.','미리보기 검사 완료. 실제 배치 확정을 누르면 도시 시설을 생성합니다.');
+add("AP.ResetDetailRules","Reset to defaults","기본값으로");
+add("AP.ReleaseCompound","Release complex","단지 관리 해제");
+add("AP.ReleaseCompoundMessage","Buildings and roads will stay. You will no longer be able to select, edit or demolish them as a complex. Continue?","건물과 도로는 그대로 남습니다. 이 구역을 단지로 선택하거나 한꺼번에 편집·철거할 수 없게 됩니다. 해제할까요?");
 add('AP.DemolishDialogTitle','Delete entire complex?','단지 전체를 삭제할까요?');
 add('AP.DemolishDialogMessage','Remove this compound directly, without applying collateral deletions from the preview. Includes isolated AP internal roads matching the saved plan. Existing roads and other compounds are preserved. This cannot be undone.','미리보기의 주변 시설 삭제는 적용하지 않고 이 단지의 구성물을 직접 삭제합니다. 저장 계획과 일치하고 외부와 연결되지 않은 AP 내부 도로도 정리합니다. 기존 도로와 다른 단지는 보존합니다. 되돌릴 수 없습니다.');
 add('AP.Demolish','Delete entire complex','단지 전체 삭제');
@@ -455,7 +486,7 @@ add('AP.DeleteAllPlansMessage','Remove all saved plans from the list? Constructe
 add('AP.Tower.RoutingRetryFit','Could not find internal roads connecting the buildings and entrances. Try increasing building spacing or choosing smaller buildings.','건물과 입구를 연결할 내부 도로 배치를 찾지 못했습니다. 건물 간격을 늘리거나 더 작은 건물을 선택해 보세요.');
 add('AP.Tower.Rule.TurnaroundGap','Turnaround road edge gap (m)','회차도로 가장자리 간격 (m)');
 add('AP.Tower.Rule.WalkParallelGap','Parallel walk edge gap (m)','평행 보도 가장자리 간격 (m)');
-add('AP.Fill','Fill area','Fill 구역 찾기');
+add('AP.Fill','Fill tool','채우기 툴');
 add('AP.FillHint','Hover between nearby roads, then click to accept the outline. Open sides are closed with straight edges.','주변 도로 사이에 마우스를 올리고 클릭하면 구역을 지정합니다. 열린 부분은 직선으로 닫습니다.');
 add('AP.FillRadius','Search radius (m)','탐색 반경 (m)');
 add('AP.FillReady','Click to accept this area and select entrances.','클릭하면 이 구역을 지정하고 입구 선택으로 넘어갑니다.');
@@ -535,3 +566,13 @@ add('AP.Option.Language','Mod language','모드 언어');
 add('AP.GameLanguage','Use game language','게임 언어 따르기');
 add('AP.TextDirection','ltr','ltr');
 for(const [name,data]of [['en-US',en],['ko-KR',ko]])fs.writeFileSync(path.join(root,'lang',name+'.json'),JSON.stringify(data,null,2));
+
+
+
+
+
+
+
+
+
+

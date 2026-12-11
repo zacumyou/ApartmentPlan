@@ -22,7 +22,12 @@ public partial class PlanTool:ToolBaseSystem {
  bool pendingPress,clearPreview;Vector2 pressScreen;
  void CapturePress(Game.Input.ProxyAction action,InputActionPhase phase){if(phase==InputActionPhase.Started&&Mouse.current!=null){pressScreen=Mouse.current.position.ReadValue();pendingPress=true;}}
  bool GroundAtScreen(Vector2 screen,float elevation,out Point point){point=default;var camera=World.GetExistingSystemManaged<CameraUpdateSystem>()?.activeCamera;if(camera==null)return false;var ray=camera.ScreenPointToRay(screen);if(!new Plane(Vector3.up,new Vector3(0,elevation,0)).Raycast(ray,out float distance))return false;var p=ray.GetPoint(distance);point=new Point(p.x,p.z);return true;}
- bool screenDrag,pressOnEntrance;
+ double VertexSnapScale(float3 hit){
+  var camera=World.GetExistingSystemManaged<CameraUpdateSystem>()?.activeCamera;
+  if(camera==null)return 1;
+  return BoundarySnap.ZoomScale(camera.WorldToViewportPoint(hit).z,camera.projectionMatrix.m11,camera.pixelHeight,camera.orthographic);
+ }
+ bool screenDrag;
  float dragElevation;
  Vector2 dragScreen;
  int ScreenVertex(PlanSystem s,Vector2 cursor,out float elevation){
@@ -42,48 +47,54 @@ public partial class PlanTool:ToolBaseSystem {
   return picked;
  }
  protected override void OnStartRunning(){Trace.Event("tool.start");base.OnStartRunning();clearPreview=true;applyActionOverride=Mod.Options.GetAction("Click");secondaryApplyActionOverride=Mod.Options.GetAction("Back");pendingPress=false;applyAction.onInteraction+=CapturePress;applyAction.shouldBeEnabled=true;secondaryApplyAction.shouldBeEnabled=true;cacheTime=-10;}
- void CancelDrag(PlanSystem s){if(drag>=0&&s!=null&&original!=null&&s.Boundary.Count==original.Count){s.Boundary.Clear();s.Boundary.AddRange(beforeInsert??original);s.Entrances.Clear();s.Entrances.AddRange(originalEntrances);s.Entrance=s.Entrances.Count>0?(Point?)s.Entrances[0]:null;Trace.Event("boundary.drag.cancel");}drag=-1;original=null;originalEntrances=null;beforeInsert=null;dragMoved=false;}
- protected override void OnStopRunning(){CancelDrag(World.GetExistingSystemManaged<PlanSystem>());pendingPress=false;fillPreview.Clear();fillTime=-10;fillRoadTime=-10;applyAction.onInteraction-=CapturePress;Hint="";Trace.Event("tool.stop");applyAction.shouldBeEnabled=false;secondaryApplyAction.shouldBeEnabled=false;base.OnStopRunning();}
+ internal bool BoundaryDragging=>drag>=0;
+ void ResetDrag(){drag=-1;original=null;originalEntrances=null;beforeInsert=null;dragMoved=false;screenDrag=false;}
+ void CancelDrag(PlanSystem s){if(drag>=0&&s!=null&&original!=null&&s.Boundary.Count==original.Count){s.Boundary.Clear();s.Boundary.AddRange(beforeInsert??original);s.Entrances.Clear();s.Entrances.AddRange(originalEntrances);s.Entrance=s.Entrances.Count>0?(Point?)s.Entrances[0]:null;Trace.Event("boundary.drag.cancel");}ResetDrag();}
+ protected override void OnStopRunning(){ResetBrushTool();CancelDrag(World.GetExistingSystemManaged<PlanSystem>());pendingPress=false;fillPreview.Clear();fillGeometry=null;fillTime=-10;fillRoadTime=-10;applyAction.onInteraction-=CapturePress;Hint="";Trace.Event("tool.stop");applyAction.shouldBeEnabled=false;secondaryApplyAction.shouldBeEnabled=false;base.OnStopRunning();}
  public override void InitializeRaycast(){base.InitializeRaycast();m_ToolRaycastSystem.typeMask=TypeMask.Terrain;m_ToolRaycastSystem.collisionMask=CollisionMask.OnGround;}
- protected override JobHandle OnUpdate(JobHandle deps){applyMode=clearPreview?ApplyMode.Clear:ApplyMode.None;clearPreview=false;var s=World.GetExistingSystemManaged<PlanSystem>();if(s==null)return deps;if(drag>=0&&s.Boundary.Count!=original.Count){drag=-1;original=null;}bool blocked=s.CatalogLoading||s.LayoutPending||!s.Open||s.Focused||!Application.isFocused||Game.Input.InputManager.instance.hasInputFieldFocus||Game.Input.InputManager.instance.overlayActive;
+ protected override JobHandle OnUpdate(JobHandle deps){applyMode=clearPreview?ApplyMode.Clear:ApplyMode.None;clearPreview=false;var s=World.GetExistingSystemManaged<PlanSystem>();if(s==null)return deps;if(drag>=0&&(s.Boundary.Count!=original.Count||s.Entrances.Count!=originalEntrances.Count)){ResetDrag();pendingPress=false;return deps;}bool blocked=s.CatalogLoading||s.LayoutPending||!s.Open||s.Focused||!Application.isFocused||Game.Input.InputManager.instance.hasInputFieldFocus||Game.Input.InputManager.instance.overlayActive;
   bool capturedPress=pendingPress;pendingPress=false;
   hover=hoverEntrance=hoverParcel=hoverZone=hoverZoneVertex=-1;
-  if(blocked){fillPreview.Clear();fillTime=-10;if(drag>=0)CancelDrag(s);roadGhost.Clear();roadCursor=null;Hint="";Trace.Sample("input.blocked","open="+s.Open+" panel="+s.Focused);DrawOutline(s,null,false);return deps;}
+  if(blocked){EndDab();if(s.Open&&s.Mode=="brush")DrawBrush(s,null);fillPreview.Clear();fillTime=-10;if(drag>=0)CancelDrag(s);roadGhost.Clear();roadCursor=null;Hint="";Trace.Sample("input.blocked","open="+s.Open+" panel="+s.Focused);DrawOutline(s,null,false);return deps;}
   deps.Complete();if(s.Boundary.Count==0&&lastCount!=0)referenceAxis=new Point(1,0);lastCount=s.Boundary.Count;
   bool secondary=secondaryApplyAction.WasPressedThisFrame();if(secondary&&drag>=0){CancelDrag(s);secondary=false;}
-  bool hitGround=GetRaycastResult(out Entity entity,out RaycastHit hit);if(!hitGround){fillPreview.Clear();fillTime=-10;Hint="";if(drag>=0&&!applyAction.IsPressed())CancelDrag(s);DrawOutline(s,null,false);return deps;}
+  bool hitGround=GetRaycastResult(out Entity entity,out RaycastHit hit);if(!hitGround){EndDab();if(s.Mode=="brush")DrawBrush(s,null);fillPreview.Clear();fillTime=-10;Hint="";if(drag>=0&&!applyAction.IsPressed())CancelDrag(s);DrawOutline(s,null,false);return deps;}
+  if(s.Mode=="brush"){PaintBoundary(s,hit.m_HitPosition,capturedPress||applyAction.WasPressedThisFrame(),secondary);return deps;}
+  if(activeBrush!=null)ResetBrushTool();
   if(s.Mode=="fill"){if(secondary){fillPreview.Clear();s.Request("fill");return deps;}UpdateFill(s,hit.m_HitPosition,capturedPress||applyAction.WasPressedThisFrame());return deps;}
   fillPreview.Clear();fillTime=-10;fillRoadTime=-10;
   UpdateHover(s,new Point(hit.m_HitPosition.x,hit.m_HitPosition.z));
   if(secondary){if(s.Mode=="entrance"&&!s.Villa&&hoverEntrance>=0)s.Request("removeEntrance",hoverEntrance.ToString());else if(!s.ToggleVillaConnection(new Point(hit.m_HitPosition.x,hit.m_HitPosition.z)))s.Request("undo");DrawOutline(s,null,false);return deps;}
   if(s.Mode=="road"){UpdateRoadDrawing(s,hit.m_HitPosition);return deps;}
+  double snapScale=VertexSnapScale(hit.m_HitPosition);
+  double radius=Mod.Options.SnapDistance*snapScale,closeRadius=Mod.Options.CloseDistance*snapScale,pickRadius=3.5*snapScale;
   if(s.Mode=="zone"){
    CollectWorld(hit.m_HitPosition);var point=new Point(hit.m_HitPosition.x,hit.m_HitPosition.z);
-   var zoneSnap=BoundarySnap.Solve(point,s.ZonePoints,nearby,s.Draft!=null?s.Draft.Right:referenceAxis,Mod.Options.SnapDistance,Mod.Options.CloseDistance,Mod.Options.SnapDirections,Mod.Options.SnapGuides,true);
+   var zoneSnap=BoundarySnap.Solve(point,s.ZonePoints,nearby,s.Draft!=null?s.Draft.Right:referenceAxis,radius,closeRadius,Mod.Options.SnapDirections,Mod.Options.SnapGuides,true);
    bool valid=zoneSnap.Close?SiteFrame.ContainsPolygon(s.Boundary,s.ZonePoints):Layout.Inside(zoneSnap.Position,s.Boundary)&&Layout.CanAppend(s.ZonePoints,zoneSnap.Position);
    Hint=zoneSnap.Close?"AP.CloseSnap":"AP.DrawZone";
    if(valid&&(capturedPress||applyAction.WasPressedThisFrame()))s.Click(WorldPoint(zoneSnap.Position,hit.m_HitPosition.y));DrawOutline(s,zoneSnap,valid);return deps;
   }
   bool press=capturedPress||applyAction.WasPressedThisFrame();
-  bool visiblePlan=s.Draft!=null&&!s.NativeCommitted&&(s.Mode=="entrance"||s.Mode=="preview"||s.Mode=="edit");
+  bool visiblePlan=s.Boundary.Count>=3&&!s.NativeCommitted&&(s.Mode=="entrance"||s.Mode=="preview"||s.Mode=="edit");
   int screenVertex=-1;
   if(visiblePlan&&drag<0&&Mouse.current!=null){
    var cursor=capturedPress?pressScreen:Mouse.current.position.ReadValue();
    screenVertex=ScreenVertex(s,cursor,out float elevation);
-   if(press&&screenVertex>=0&&GroundAtScreen(cursor,elevation,out var origin)){
-    BeginBoundaryDrag(s,screenVertex,false,origin);
+   if(press&&screenVertex>=0){
+    if(!GroundAtScreen(cursor,elevation,out var origin))origin=s.Boundary[screenVertex];
+    BeginBoundaryDrag(s,screenVertex,false,origin,pickRadius);
     screenDrag=true;dragScreen=cursor;dragElevation=elevation;
-    pressOnEntrance=s.Entrances.Exists(gate=>(gate-origin).Length<5);
    }
   }
   if(drag<0&&s.Mode=="entrance"&&hoverEntrance>=0&&press){Hint="AP.ExistingEntrance";DrawOutline(s,null,false);return deps;}
   bool drawing=s.Mode=="boundary"||s.Mode=="edit"||s.Mode=="preview"||s.Mode=="entrance";if(!drawing){Hint="";DrawOutline(s,null,false);if(capturedPress||applyAction.WasPressedThisFrame())s.Click(hit.m_HitPosition);return deps;}
-  CollectWorld(hit.m_HitPosition);var raw=new Point(hit.m_HitPosition.x,hit.m_HitPosition.z);var snap=BoundarySnap.Solve(raw,drag>=0?new List<Point>():s.Boundary,nearby,referenceAxis,Mod.Options.SnapDistance,Mod.Options.CloseDistance,Mod.Options.SnapDirections,Mod.Options.SnapGuides,s.Mode=="boundary"&&drag<0);
+  CollectWorld(hit.m_HitPosition);var raw=new Point(hit.m_HitPosition.x,hit.m_HitPosition.z);var snap=BoundarySnap.Solve(raw,drag>=0?new List<Point>():s.Boundary,nearby,referenceAxis,radius,closeRadius,Mod.Options.SnapDirections,Mod.Options.SnapGuides,s.Mode=="boundary"&&drag<0);
   // Read the press position at the input event, before a fast drag has moved
   // the cursor. The terrain raycast can otherwise report only its final point.
   if(drag<0&&capturedPress&&s.Mode!="boundary"&&s.Mode!="entrance"&&GroundAtScreen(pressScreen,s.Elevation,out var start)){
-   int picked=BoundaryEditing.Hit(s.Boundary,start,true,out bool pickedEdge);
-   if(picked>=0)BeginBoundaryDrag(s,picked,pickedEdge,start);
+   int picked=BoundaryEditing.Hit(s.Boundary,start,true,out bool pickedEdge,pickRadius);
+   if(picked>=0)BeginBoundaryDrag(s,picked,pickedEdge,start,pickRadius);
   }
   if(drag>=0){
    if(Mouse.current!=null&&GroundAtScreen(Mouse.current.position.ReadValue(),screenDrag?dragElevation:s.Elevation,out var current))raw=current;
@@ -91,22 +102,21 @@ public partial class PlanTool:ToolBaseSystem {
    if(screenDrag?(Mouse.current!=null&&(Mouse.current.position.ReadValue()-dragScreen).sqrMagnitude>=9):(raw-dragOrigin).Length>.75)dragMoved=true;
    if(dragMoved){
     var candidate=original[drag]+raw-dragOrigin;
-    var moved=BoundarySnap.Solve(candidate,new List<Point>(),nearby,referenceAxis,Mod.Options.SnapDistance,Mod.Options.CloseDistance,Mod.Options.SnapDirections,false,false);
+    var moved=BoundarySnap.Solve(candidate,new List<Point>(),nearby,referenceAxis,radius,closeRadius,Mod.Options.SnapDirections,false,false);
     BoundaryEditing.Move(original,s.Boundary,drag,edgeDrag,moved.Position-original[drag]);
     for(int i=0;i<s.Entrances.Count;i++)s.Entrances[i]=BoundaryEditing.Follow(original,s.Boundary,originalEntrances[i]);
     s.Entrance=s.Entrances.Count>0?(Point?)s.Entrances[0]:null;
    }
    if(!applyAction.IsPressed()){
-    bool changed=dragMoved||beforeInsert!=null;bool clickEntrance=!changed&&dragMode=="entrance"&&!pressOnEntrance;
+    bool changed=dragMoved||beforeInsert!=null;
     bool valid=s.Mode=="boundary"?Layout.ValidOpen(s.Boundary):Layout.Valid(s.Boundary);
-    if(valid&&s.Mode!="boundary")foreach(var zone in s.Zones)if(!SiteFrame.ContainsPolygon(s.Boundary,zone.Points)){valid=false;break;}
+    if(valid&&s.Mode!="boundary")foreach(var zone in s.Zones)if(!SiteFrame.ContainsPolygon(s.Boundary,zone.Points,zone.Kind==5)){valid=false;break;}
     if(!changed||!valid){CancelDrag(s);if(changed){s.Status="AP.InvalidBoundary";s.Revision++;}}
-    else{Trace.Event("boundary.drag.commit","index="+drag+" edge="+edgeDrag+" mode="+dragMode);drag=-1;original=null;originalEntrances=null;beforeInsert=null;dragMoved=false;s.BoundaryEdited(screenDrag);s.Sound(PlanSound.Point);}
-    if(clickEntrance)s.Click(WorldPoint(dragOrigin,hit.m_HitPosition.y));
+    else{Trace.Event("boundary.drag.commit","index="+drag+" edge="+edgeDrag+" mode="+dragMode);ResetDrag();s.BoundaryEdited();s.Sound(PlanSound.Point);}
    }
    Hint="AP.BoundaryDrag";DrawOutline(s,null,false);return deps;
   }
-  hover=BoundaryEditing.Hit(s.Boundary,raw,s.Mode!="boundary",out hoverEdge);
+  hover=BoundaryEditing.Hit(s.Boundary,raw,s.Mode!="boundary",out hoverEdge,pickRadius);
   if(screenVertex>=0){hover=screenVertex;hoverEdge=false;}
   bool validCandidate=snap.Close?Layout.Valid(s.Boundary):Layout.CanAppend(s.Boundary,snap.Position);
   var last=s.Boundary.Count>0?s.Boundary[s.Boundary.Count-1]:snap.Position;double length=(snap.Position-last).Length;double angle=0;if(s.Boundary.Count>=2){var previous=last-s.Boundary[s.Boundary.Count-2];var next=snap.Position-last;angle=Math.Atan2(Math.Abs(Layout.Cross(previous,next)),BoundarySnap.Dot(previous,next))*180/Math.PI;}
@@ -114,18 +124,19 @@ public partial class PlanTool:ToolBaseSystem {
   if((capturedPress||applyAction.WasPressedThisFrame())&&drag<0){
    if(snap.Close){if(validCandidate)s.Request("finish");else Trace.Event("boundary.close.rejected","invalid polygon");}
    else {
-    if(s.Mode=="entrance")s.Click(hit.m_HitPosition);
-    else if(hover>=0)BeginBoundaryDrag(s,hover,hoverEdge,raw);
+    if(s.Mode=="entrance"&&visiblePlan&&hover>=0&&!hoverEdge)BeginBoundaryDrag(s,hover,false,raw,pickRadius);
+    else if(s.Mode=="entrance")s.Click(hit.m_HitPosition);
+    else if(hover>=0)BeginBoundaryDrag(s,hover,hoverEdge,raw,pickRadius);
     else if(s.Mode=="boundary"&&validCandidate){if(s.Boundary.Count==0&&snap.Axis.Length>.5)referenceAxis=snap.Axis;s.Click(WorldPoint(snap.Position,hit.m_HitPosition.y));}
     else Trace.Event("boundary.point.rejected","mode="+s.Mode+" selfCross="+!validCandidate);
    }
   }
   s.Elevation=hit.m_HitPosition.y;DrawOutline(s,snap,validCandidate);return deps;
  }
- void BeginBoundaryDrag(PlanSystem s,int picked,bool edge,Point cursor){
-  screenDrag=false;pressOnEntrance=false;beforeInsert=null;
+ void BeginBoundaryDrag(PlanSystem s,int picked,bool edge,Point cursor,double pickRadius){
+  screenDrag=false;beforeInsert=null;
   if(edge&&(s.Mode=="edit"||s.Mode=="preview")){
-   var previous=new List<Point>(s.Boundary);int inserted=BoundaryEditing.Insert(s.Boundary,cursor);
+   var previous=new List<Point>(s.Boundary);int inserted=BoundaryEditing.Insert(s.Boundary,cursor,pickRadius);
    if(inserted<0)return;beforeInsert=previous;picked=inserted;edge=false;
   }
   drag=picked;edgeDrag=edge;dragMoved=false;dragMode=s.Mode;original=new List<Point>(s.Boundary);originalEntrances=new List<Point>(s.Entrances);dragOrigin=cursor;

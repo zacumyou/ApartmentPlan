@@ -1,0 +1,1 @@
+declare module "*ValueUnit.jsx" { export function UnitControls(props:{className?:string;children?:React.ReactNode}):React.ReactElement; export function ValueUnit(props:{value:string|number|(string|number)[];unit:string;className?:string}):React.ReactElement; }

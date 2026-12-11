@@ -35,3 +35,4 @@ static class ParkingTrafficTests {
   Check(roadless.Parcels.Any(v=>v.Kind==0&&v.Frontage==null),"roadless option still permits residual buildings when courts cannot connect");
  }
 }
+

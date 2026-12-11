@@ -64,7 +64,7 @@ static class ConnectionUpdateTests {
   var input=JObject.Parse(File.ReadAllText("ApartmentPlan/docs/frontage-repair-input.json"));
   var assets=input["Assets"].ToObject<List<Asset>>();var options=input["Options"].ToObject<LayoutOptions>();var zones=input["Zones"].ToObject<List<ManualZone>>();
   var old=JObject.Parse(File.ReadAllText("ApartmentPlan/docs/frontage-repair-before.json"))["Plan"].ToObject<Plan>();
-  if(FrontageNetwork.Missing(old,assets,4,options.ParkingPavingMargin)!=1)throw new Exception("captured rejection not reproduced");
+  if(FrontageNetwork.Missing(old,assets,4,options.ParkingPavingMargin)!=0)throw new Exception("captured road reaches frontage centre and should be accepted");
   var flags=BindingFlags.Instance|BindingFlags.NonPublic;int count=old.ConstructionRoutes.Count;
   var solver=(ResidentialLayout)Activator.CreateInstance(typeof(ResidentialLayout),flags,null,new object[]{old,options,assets,zones},null);
   old.ConstructionRoutes.RemoveRange(count,old.ConstructionRoutes.Count-count);
@@ -72,15 +72,20 @@ static class ConnectionUpdateTests {
   foreach(var p in old.Parcels){paint.Invoke(solver,new object[]{p,p.Kind==0||p.Kind==2?10:p.Kind});if(p.Kind==0||p.Kind==2||p.Kind==3||p.Kind==5||p.Kind==6)exact.Add(p);}
   typeof(ResidentialLayout).GetMethod("RepairFrontageConnections",flags).Invoke(solver,null);
   if(FrontageNetwork.Missing(old,assets,4,options.ParkingPavingMargin)!=0)throw new Exception("exact captured plan not repaired");
-  Console.WriteLine("PASS exact captured 14-building plan: missing 1 -> 0; no lot or parking moved");
+  Console.WriteLine("PASS exact captured 14-building plan: centre frontage accepted before and after repair");
   foreach(int mode in new[]{0,1}){
    options.BuildingPattern=mode;
    var p=Layout.Generate(input["Boundary"].ToObject<List<Point>>(),input["Entrances"].ToObject<List<Point>>(),assets,options,input["Ramps"].ToObject<List<Parcel>>(),zones,input["Roads"].ToObject<List<ManualRoad>>());
-   if(p.ParkingAccessFailures!=0||p.RequiredAccessFailures!=0||FrontageNetwork.Missing(p,assets,options.ParkingAisle,options.ParkingPavingMargin)!=0)throw new Exception("regenerated connection failed mode "+mode);
+   var problems=new List<string>();FrontageNetwork.Missing(p,assets,options.ParkingAisle,options.ParkingPavingMargin,problems);
+   if(problems.Count>0){
+    Console.WriteLine(string.Join(" ",problems));
+    File.WriteAllText("ApartmentPlan/docs/connection-problem.json",JsonConvert.SerializeObject(new{Plan=p,Graph=ConstructionGraph.Create(p),Courses=ConstructionCurves.Create(p)}));
+   }
+   if(p.ParkingAccessFailures!=0||p.RequiredAccessFailures!=0||FrontageNetwork.Missing(p,assets,options.ParkingAisle,options.ParkingPavingMargin)!=0)throw new Exception("regenerated connection failed mode "+mode+" parking="+p.ParkingAccessFailures+" access="+p.RequiredAccessFailures+" missing="+FrontageNetwork.Missing(p,assets,options.ParkingAisle,options.ParkingPavingMargin)+" pedestrian="+options.MainRoadPedestrian+"/"+options.AisleRoadPedestrian);
    var green=new GreenSpace(p);var species=new[]{new TreeSpecies{Id="test",Radius=2}};
    var trees=Enumerable.Range(0,3).Select(m=>green.Trees(species,12,6,73471,m)).ToArray();
    if(trees[0].Count!=trees[1].Count+trees[2].Count||trees[1].Any(t=>green.BoundaryDistance(t.Position)>12)||trees[2].Any(t=>green.BoundaryDistance(t.Position)<=12))throw new Exception("tree band separation");
-   File.WriteAllText("ApartmentPlan/docs/connection-update-"+mode+".json",JsonConvert.SerializeObject(new{Plan=p,Options=options,Assets=assets,Entrances=input["Entrances"],Trees=trees}));
+   File.WriteAllText("ApartmentPlan/docs/connection-update-"+mode+".json",JsonConvert.SerializeObject(new{Plan=p,Graph=ConstructionGraph.Create(p),Courses=ConstructionCurves.Create(p),Options=options,Assets=assets,Entrances=input["Entrances"],Trees=trees}));
    Console.WriteLine("PASS mode="+mode+" buildings="+p.Parcels.Count(r=>r.Kind==0)+" bays="+p.Parcels.Sum(r=>r.ParkingSpaces)+" wide="+p.Routes.Concat(p.ConstructionRoutes).Count(r=>r.Use=="aisleWide")+" trees all/border/interior="+string.Join("/",trees.Select(t=>t.Count)));
   }
  }

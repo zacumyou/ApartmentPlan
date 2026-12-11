@@ -24,8 +24,8 @@ static class RoadClearanceTests {
   var field=typeof(ResidentialLayout).GetField("mainJunctionBuffer",flags);var mask=field.GetValue(solver);
   double x0=(double)typeof(ResidentialLayout).GetField("x0",flags).GetValue(solver),y0=(double)typeof(ResidentialLayout).GetField("y0",flags).GetValue(solver),cell=(double)typeof(ResidentialLayout).GetField("cell",flags).GetValue(solver);
   Func<int,int,bool> target=(x,y)=>Math.Abs(y0+(y+.5)*cell-50)<.6;
-  field.SetValue(solver,null);var old=(List<Point>)Call("FindRoute",new Point(0,25),target,7d,false,80d);
-  field.SetValue(solver,mask);var revised=(List<Point>)Call("FindRoute",new Point(0,25),target,7d,false,80d);
+  field.SetValue(solver,null);var old=(List<Point>)Call("FindRoute",new Point(0,25),target,7d,false,80d,false);
+  field.SetValue(solver,mask);var revised=(List<Point>)Call("FindRoute",new Point(0,25),target,7d,false,80d,false);
   if(old==null||revised==null||Math.Abs(revised.Last().X)<10)throw new Exception("junction approach not moved");
   var curved=new Plan{Origin=new Point(0,0),Right=new Point(1,0),Forward=new Point(0,1)};
   var bend=new PlanBezier{A=new Point(0,0),B=new Point(5,0),C=new Point(10,5),D=new Point(10,10)};

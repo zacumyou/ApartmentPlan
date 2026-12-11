@@ -8,6 +8,20 @@ static class SnapTests {
   var empty=new List<Point>();var road=new[]{new SnapEdge(new Point(0,0),new Point(100,0),1)};
   var first=BoundarySnap.Solve(new Point(33,3),empty,road,new Point(1,0),8,12,true,true);Check(Near(first.Position,33,0)&&first.Kind==1,"first point on road edge");
   var pts=new[]{new Point(0,0),new Point(40,0),new Point(40,40)};
+  // 90 degree vertical FOV, 1200 pixel viewport. The same click switches
+  // between free and snapped as the camera moves away from the ground hit.
+  double near=BoundarySnap.ZoomScale(50,1,1200,false),far=BoundarySnap.ZoomScale(200,1,1200,false);
+  foreach(var sample in new[]{(near,false),(far,true)}){
+   var result=BoundarySnap.Solve(new Point(33,2),empty,road,new Point(1,0),8*sample.Item1,12*sample.Item1,false,false);
+   Check((result.Kind==1)==sample.Item2,"zoom controls edge capture");
+   result=BoundarySnap.Solve(new Point(4,0),pts,Array.Empty<SnapEdge>(),new Point(1,0),8*sample.Item1,12*sample.Item1,false,false);
+   Check(result.Close==sample.Item2,"zoom controls polygon closure");
+   Check((BoundaryEditing.Hit(pts,new Point(1,0),false,out _,3.5*sample.Item1)>=0)==sample.Item2,"zoom controls existing vertex pickup");
+  }
+  Check(near==.125&&far==.5&&BoundarySnap.ZoomScale(2000,1,1200,false)==1,"screen scale and distance cap");
+  Check(BoundarySnap.ZoomScale(5,.02,1200,true)==near&&BoundarySnap.ZoomScale(200,.02,1200,true)==near,"orthographic size independent of depth");
+  Check(BoundarySnap.ZoomScale(50,1,2400,false)==near/2,"pixel height");
+  Check(BoundarySnap.ZoomScale(-1,1,1200,false)==1&&BoundarySnap.ZoomScale(1,1,0,false)==1,"invalid view fallback");
   var close=BoundarySnap.Solve(new Point(6,2),pts,road,new Point(1,0),8,12,true,true);Check(close.Close&&Near(close.Position,0,0),"closure wins over road");
   var corner=BoundarySnap.Solve(new Point(2,39),pts,Array.Empty<SnapEdge>(),new Point(1,0),8,12,true,true);Check(Near(corner.Position,0,40)&&corner.Guides.Count==2,"two guide constraints make exact fourth corner");
   var crossing=BoundarySnap.Solve(new Point(42,2),new[]{new Point(40,40)},road,new Point(1,0),8,12,true,true);Check(Near(crossing.Position,40,0),"road and perpendicular intersection");

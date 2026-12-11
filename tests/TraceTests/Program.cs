@@ -1,6 +1,6 @@
-﻿using System;using System.IO;using System.Text;using System.Reflection;
+using System;using System.IO;using System.Text;using System.Reflection;
 namespace UnityEngine {public enum LogType {Error}}
-namespace ApartmentPlan {static class Mod {internal static Logger Log=new Logger();}class Logger {public void Error(Exception e,string m){throw new Exception(m,e);}public void Info(string m){}}}
+namespace ApartmentPlan {class TestOptions { internal bool DebugLogging=true; } static class Mod {internal static TestOptions Options=new TestOptions();internal static Logger Log=new Logger();}class Logger {public void Error(Exception e,string m){throw new Exception(m,e);}public void Info(string m){}}}
 class CountingStream:MemoryStream {public int Flushes;public override void Flush(){Flushes++;base.Flush();}}
 class Program {
  static void Main(){var stream=new CountingStream();var writer=new StreamWriter(stream,new UTF8Encoding(false),4096,true){AutoFlush=true};typeof(ApartmentPlan.Trace).GetField("writer",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,writer);

@@ -1,10 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Game.Common;
 using Unity.Entities;
 namespace ApartmentPlan {
 public partial class ConstructionTool {
- // Stage 0 is a reversible roads-only preview. Only the user's Apply enters stage 1.
+ // Stage 0 discards its visual models before road-only validation. Only the user's Apply enters stage 1.
  int villaStage,roadWaitFrames,roadStableFrames,roadSignature=-1;
  readonly List<Entity> stagedRoads=new List<Entity>();
  void CheckpointConstruction(){
@@ -47,9 +47,10 @@ public partial class ConstructionTool {
   }
   roadStableFrames=ready&&edges>0&&signature==roadSignature?roadStableFrames+1:0;roadSignature=signature;
   if(roadWaitFrames==1||roadWaitFrames%120==0||roadWaitFrames>=900)Trace.Event("construction.roads.wait","frames="+roadWaitFrames+" edges="+edges+" paths="+paths+" missingCar="+missingCar+" missingWalk="+missingWalk+" pending="+(!ready)+" stable="+roadStableFrames);
+  PublishProgress(30+Math.Min(4,roadStableFrames));
   if(roadStableFrames<4){if(roadWaitFrames>=900)throw new InvalidOperationException("Road initialization timed out: edges="+edges+", paths="+paths+", missingCar="+missingCar+", missingWalk="+missingWalk+", stable="+roadStableFrames+". Built roads remain owned by this plan; buildings were not applied.");return;}
   Trace.Event("construction.roads.ready","frames="+roadWaitFrames+" edges="+edges+" stable="+roadStableFrames);
-  villaStage=2;submitted=false;frame=1;ResetProgress();Status("AP.BuildingStagePreparing");
+  villaStage=2;submitted=false;frame=1;Status("AP.BuildingStagePreparing");
  }
 }
 }

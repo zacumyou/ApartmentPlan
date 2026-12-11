@@ -36,6 +36,8 @@ static class ConstructionTests {
   }
   var site=new[]{new Point(-628.0688,-106.1712),new Point(-519.3495,-130.5979),new Point(-573.0862,-265.1919),new Point(-659.5193,-232.3885)};
   var plan=Layout.Generate(site,new[]{new Point(-653.8571,-209.2863)},new[]{asset},new LayoutOptions{Road=16,AccessRoad=8,Walkway=3,ParkingAisle=8,ParkingPavingMargin=0},null,null);
+  Check(plan.RequiredAccessFailures==4&&plan.UnreachableAccess.Count==4,"car-only roads cannot seed rear pedestrian access");
+  plan=Layout.Generate(site,new[]{new Point(-653.8571,-209.2863)},new[]{asset},new LayoutOptions{Road=16,AccessRoad=8,Walkway=3,ParkingAisle=8,ParkingPavingMargin=0,MainRoadPedestrian=true},null,null);
   Check(plan.Parcels.Count(p=>p.Kind==0)==2,"rear-access paths preserve both Doan lots");
   Check(plan.RequiredAccessFailures==0,"all native access targets reachable in repro "+plan.RequiredAccessFailures);
   var graph=ConstructionGraph.Create(plan);

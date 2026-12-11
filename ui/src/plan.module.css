@@ -88,7 +88,7 @@
 .connectionLabel{display:block;flex:1 1 auto;min-width:0;white-space:nowrap!important;word-break:normal!important;overflow:hidden;text-overflow:ellipsis;font-size:12rem;margin-right:12rem}.connectionState{display:block;flex:0 0 auto;white-space:nowrap!important;word-break:normal!important;font-size:12rem}
 
 /* Compact switch groups; the switch itself carries state, not a boxed button. */
-.panel .check,.panel .check.selected,.panel .check:hover,.panel .check[disabled]{background-color:transparent!important;border-color:transparent!important;border-width:0;box-shadow:none;padding:5rem 0;min-height:28rem}
+.panel .check,.panel .check.selected,.panel .check:hover,.panel .check[disabled]{background-color:transparent!important;border-color:transparent!important;border-width:0;box-shadow:none}
 .switchRow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;width:100%;margin:4rem 0}
 .switchRow>.check{width:49%;min-width:0;margin:2rem 0}
 .switchRow.switchThree>.check{width:32%}
@@ -97,7 +97,18 @@
 .assetFilters .check{padding:5rem 0}
 .panel .check,.panel .check.selected{animation:none;border-radius:0}
 
-.towerControls{display:flex;flex-wrap:wrap;gap:8rem;padding:8rem 0}.towerField{display:flex;flex-direction:column;gap:4rem;width:100%;min-width:0}.towerField input,.towerChoice{width:100%;min-width:0;color:var(--textColor,#eee);background:rgba(20,30,35,.9);border:1rem solid rgba(190,220,230,.3);border-radius:4rem;padding:6rem;font-size:14rem}.towerControls small{font-size:12rem;opacity:.75}
+.towerControls{display:flex;flex-direction:column;width:100%;padding:0 0 8rem}
+.towerControls>.towerField{margin:4rem 0;flex-shrink:0}
+.detailTitle{display:flex;flex-direction:row;align-items:center;width:100%;flex-shrink:0;margin:8rem 0 3rem}
+.detailTitle:first-child{margin-top:0}
+.panel button.detailToggle{display:flex;align-items:center;flex:1 1 auto;min-width:0;min-height:28rem;padding:3rem 0;border:0;background-color:transparent;color:#99cfee;font-size:13rem;font-weight:600;line-height:18rem}
+.panel button.detailToggle:hover:not([disabled]){background-color:rgba(150,200,231,.09);color:#ceeaff}
+.detailToggle>.glyph{width:14rem;height:14rem;flex-shrink:0;margin:0 6rem 0 2rem}
+.panel button.detailToggle>span{color:#99cfee;flex-shrink:1;min-width:0;white-space:normal}
+.detailToggle>i{height:1rem;flex:1 0 12rem;margin:0 9rem;background-color:rgba(150,200,231,.28)}
+.zoneCounts{display:flex;align-items:center;flex-shrink:0;color:var(--textColorDim);font-size:var(--ap-caption)}
+.zoneCounts>span{margin:0 7rem 0 14rem}
+.towerField{display:flex;flex-direction:column;gap:4rem;width:100%;min-width:0}.towerField input,.towerChoice{width:100%;min-width:0;color:var(--textColor,#eee);background:rgba(20,30,35,.9);border:1rem solid rgba(190,220,230,.3);border-radius:4rem;padding:6rem;font-size:14rem}.towerControls small{font-size:12rem;opacity:.75}
 
 .towerChoice{display:flex;align-items:center;justify-content:space-between;text-align:left}
 .towerChoice span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -336,7 +347,7 @@
 
 .panel.auxPanel{position:fixed;right:auto;width:360rem;max-width:96vw;height:auto;max-height:none;z-index:110}
 .auxPanel>.header{flex-shrink:0}
-.auxViewport{width:100%;min-height:0;flex-shrink:0;overflow:hidden}
+.auxPanel .sliderGroup{display:block}.auxViewport{width:100%;min-height:0;flex-shrink:0;overflow:hidden}
 .auxPanel .auxViewport>.scrollViewport{height:100%;max-height:100%;flex:none}
 .jumpRow{display:flex;padding:0 var(--ap-inset) 10rem}.jumpRow button{flex:1;margin-right:4rem;padding:6rem}.detailOpen{padding:5rem 10rem}
 .panel .headerActions{align-items:center}.panel .headerActions button.small{width:30rem;height:30rem;padding:0;display:flex;align-items:center;justify-content:center;margin-left:2rem}.headerActions .small .glyph{width:18rem;height:18rem}.headerActions button:nth-last-child(2) img{filter:sepia(1) saturate(3) hue-rotate(170deg)}.headerActions button:last-child img{filter:sepia(1) saturate(3) hue-rotate(300deg)}.panel .headerActions button:nth-last-child(2):hover{background:#29415b}.panel .headerActions button:last-child:hover{background:#542f39}
@@ -347,9 +358,18 @@
 .assetList[data-ap-assets] .asset{width:32%;margin-right:2%}.assetList[data-ap-assets] .asset:nth-child(3n){margin-right:0}
 
 .oneSlider{margin:6rem 0;width:100%}.rowTrack{display:flex;align-items:center;justify-content:space-between;position:relative;min-height:32rem;overflow:hidden;border-radius:5rem;background:#282c35;cursor:pointer;padding:4rem 9rem}.rowFill,.rowMarker{position:absolute;pointer-events:none}.rowFill{left:0;top:0;bottom:0;background:#314865}.rowMarker{width:3rem;height:16rem;top:8rem;background:#80b2ff;margin-left:-1rem}.rowLabel,.rowValue{position:relative;font-size:12rem;pointer-events:none}.rowLabel{flex:1;min-width:0}.rowValue{flex:0 0 72rem;width:72rem;text-align:right;white-space:nowrap}.rowTrack:focus{outline:2rem solid #81b2ff;outline-offset:-2rem}
-.diagram>div{display:flex}.diagram>div>div{width:104rem;margin:6rem 3rem;text-align:center}.diagram svg{display:block;width:104rem;height:60rem}
+.diagram{display:flex;flex-direction:column;width:320rem;white-space:normal}
+.diagram svg{display:block;width:320rem;height:210rem;background-color:#102233;margin:9rem 0}
+.diagramTrack{position:relative;height:2rem;background-color:#3e5667;margin:1rem 4rem 8rem}
+.diagramTrack i{position:absolute;top:-2rem;width:8rem;height:6rem;margin-left:-4rem;background-color:#51f4df}
+.diagramValues{display:flex;flex-direction:row;justify-content:space-between}
+.diagramValues .diagramCaption{display:block;max-width:49%;word-break:normal;font-size:14rem;line-height:18rem;white-space:normal}
+.diagramValues .diagramCaption:last-child{text-align:right}
 .panel>.metrics{flex-shrink:0;margin:0;padding:3rem 22rem 10rem}.panel .steps>span::after{display:none}.steps>span>.glyph{width:13rem;height:13rem;margin-left:auto;margin-right:8rem}
-.flowHead,.flowHead>div,.flowNav,.manageMenu,.detailOpen{display:flex;align-items:center}.flowHead{justify-content:space-between;margin:8rem 0}.flowHead>strong{font-size:16rem}.flowHead .small,.flowNav .small{width:32rem;height:32rem;margin-right:4rem}.flowNav{margin-bottom:8rem}.flowNav>.tool{flex:1;min-width:0;background-color:#326bc1;color:white;justify-content:center}.manageMenu{flex-wrap:wrap;background-color:#252a33;border-radius:6rem;padding:5rem;margin-bottom:6rem}.manageMenu>button{margin:2rem}.panel .detailOpen>.glyph{width:15rem;height:15rem}
+.flowHead,.flowHead>div,.flowNav,.manageMenu,.detailOpen{display:flex;align-items:center}.flowHead{justify-content:space-between;margin:8rem 0}.flowHead>strong{font-size:16rem}.flowHead .small,.flowNav .small{width:32rem;height:32rem;margin-right:4rem}.flowNav{margin-bottom:8rem}
+.panel .flowNav>.alternateLayout{display:flex;align-items:center;justify-content:center;margin-inline-start:5rem;padding:4rem 9rem;max-width:45%;min-height:36rem;background-color:#294454;color:#c4edf8;border:1rem solid #477388;font-size:13rem}
+.alternateLayout>.glyph{width:16rem;height:16rem;margin-inline-end:5rem;flex-shrink:0}
+.alternateLayout>span{white-space:normal;flex-shrink:1}.flowNav>.tool{flex:1;min-width:0;background-color:#326bc1;color:white;justify-content:center}.manageMenu{flex-wrap:wrap;background-color:#252a33;border-radius:6rem;padding:5rem;margin-bottom:6rem}.manageMenu>button{margin:2rem}.panel .detailOpen>.glyph{width:15rem;height:15rem}
 .flowNav>.confirmBuild{background-color:#36518d;background-image:linear-gradient(110deg,#324e9a,#51459c,#2b689c,#246e82,#324e9a);background-size:240% 100%;animation:confirmDrift 3.6s ease-in-out infinite alternate}
 @keyframes confirmDrift{from{background-position:0% 50%}to{background-position:100% 50%}}
 .progressRing,.rayWheel,.rayAxis{width:180rem;height:180rem}.progressRing{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column}.rayWheel,.rayAxis{position:absolute;left:0;top:0;pointer-events:none}.rayAxis i{position:absolute;left:89rem;bottom:137rem;width:2.5rem;border-radius:2rem;transform-origin:center bottom}.rayColor{height:36rem;transition:transform .32s ease}.turning{animation:rayTurn 1.9s linear infinite}@keyframes rayTurn{to{transform:rotate(360deg)}}
@@ -357,7 +377,6 @@
 
 .primarySliders{display:flex;flex-direction:column;align-items:stretch}.panel .oneSlider{margin:3rem 0;height:32rem;flex-shrink:0}.panel .rowTrack{height:32rem}
 
-.diagram>div>div,.diagram svg{width:144rem}.diagram svg{height:98rem}.diagram .diagramCaption{display:block;width:100%;flex-shrink:0;word-break:normal;margin-top:4rem;white-space:nowrap;color:#ffce79}
 
 /* Explicit caption bounds share the same center as the 180rem wheel. */
 .ringCaption{position:absolute;left:35rem;top:58rem;width:110rem;height:64rem;display:flex;flex-direction:column;justify-content:center;align-items:stretch;text-align:center;pointer-events:none}
@@ -400,3 +419,41 @@
 .panel .rowTrack {box-sizing:border-box;height:auto}
 .panel .oneSlider {height:auto}
 .panel .rowLabel {white-space:normal;overflow-wrap:break-word}
+
+.panel .reasonList{display:flex;flex-direction:column;align-items:stretch;text-align:left;white-space:normal}
+.reasonRow{display:flex;align-items:baseline;margin-top:3rem}
+.reasonRow>span{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:break-word}
+.reasonRow>b{flex-shrink:0;margin-left:8rem;text-align:right;white-space:nowrap}
+
+.panel .header .resetRules{flex:0 0 auto;margin:0 6rem;padding:3rem 8rem;border-radius:4rem;background-color:rgba(255,255,255,.08);color:var(--menuText1Normal);font-size:var(--fontSizeS);line-height:1.25}
+.panel .header .resetRules:hover:not(:disabled){background-color:rgba(255,255,255,.17)}
+.inspectorDock .releaseCompound{display:flex;align-items:center;justify-content:center;width:100%;min-height:28rem;margin-top:6rem;font-size:var(--fontSizeS);border-radius:var(--panelRadiusInnerSIP)}
+
+.panel .chosenList {display:flex;flex-direction:column;flex-shrink:0;margin:6rem 0 8rem;background-color:rgba(40,49,60,.86);border-radius:5rem;}
+.panel .chosenRow {display:flex;flex-direction:row;align-items:center;flex-shrink:0;height:31rem;min-height:31rem;max-height:31rem;padding:0 4rem 0 11rem;}
+.panel .chosenRow>span {flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14rem;line-height:20rem;}
+.panel .chosenRemove {display:flex;align-items:center;justify-content:center;width:28rem;height:28rem;flex-shrink:0;padding:0;margin:0 0 0 6rem;background-color:transparent;color:#cedce7;border-radius:4rem;}
+.panel .chosenRemove:hover {background-color:rgba(174,61,73,.8);color:white;}
+.panel .chosenRemove svg {width:16rem;height:16rem;}
+
+.boundaryMethods{display:flex;align-items:center;width:100%;margin-bottom:4rem}
+.boundaryMethods>button{flex:1 1 0;min-width:0;min-height:30rem;margin-right:3rem;padding:3rem 5rem;background-color:var(--panelColorNormal,#2c3038);color:inherit}
+.boundaryMethods>button[aria-pressed=true]{background-color:#375f80;color:white}
+.boundaryMethods>span{margin-right:7rem}
+
+.boundaryMethods>button{display:flex;align-items:center;justify-content:center;flex-basis:auto}
+.boundaryMethods>button .glyph{flex-shrink:0;width:18rem;height:18rem;margin:0 5rem 0 0}
+.brushSize{display:flex;align-items:center;min-height:44rem}
+.brushSize .oneSlider{flex:1 1 0;width:auto;min-width:0;margin:0}
+.brushSize .rowLabel{max-width:100%}
+.numberEntry{align-items:center;margin:0 0 0 12rem}
+.numberEntry>input{box-sizing:border-box;width:80rem;height:36rem;text-align:center;color:inherit;background-color:#20252c;border:1rem solid #52616a;border-radius:4rem;font:inherit}
+.numberEntry>span{display:inline-block;width:32rem;margin-left:8rem}
+
+.facetRow,.facetOptions{display:flex;flex-direction:row;margin:4rem 0}
+.facetRow>button,.facetOptions>button{display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;height:30rem;padding:0 5rem;margin-right:3rem;font-size:12rem}
+.facetRow>button>span,.facetOptions>button>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.facetRow .glyph{width:12rem;height:12rem;flex-shrink:0;margin-left:3rem}
+.facetBox{padding:3rem;background-color:rgba(99,125,146,.16)}
+.facetOptions{flex-wrap:wrap}
+.facetOptions>button{flex:0 0 31%;margin-bottom:3rem}

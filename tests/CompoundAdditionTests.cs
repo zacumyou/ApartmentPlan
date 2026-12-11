@@ -9,6 +9,8 @@ static class CompoundAdditionTests {
  static Parcel Lot(double x,double y)=>new Parcel{Kind=0,X=x,Y=y,W=20,D=40,Homes=50,FloorArea=2000};
  static ConstructionCourse Road(double a,double b)=>new ConstructionCourse{Use="aisle",Width=8,Curve=new PlanBezier{A=new Point(a,0),B=new Point(a+(b-a)/3,0),C=new Point(a+2*(b-a)/3,0),D=new Point(b,0)}};
  public static void Run(){
+  var moved=SiteFrame.Create(new[]{new Point(500,300),new Point(550,350),new Point(500,400),new Point(450,350)},new Point(525,325));
+  Check(CompoundAdditions.Covers(moved,new Point(500,350))&&!CompoundAdditions.Covers(moved,new Point(0,0)),"translated compound protects world-space ground");
   var old=Plan();old.Parcels.Add(Lot(10,10));old.AdditionCourses=new List<ConstructionCourse>{Road(0,100)};
   var next=Plan();next.Parcels.AddRange(new[]{Lot(10,10),Lot(20,20),Lot(70,10),Lot(110,10)});next.AdditionCourses=new List<ConstructionCourse>{Road(100,0),Road(100,160)};
   CompoundAdditions.Filter(next,new[]{old});

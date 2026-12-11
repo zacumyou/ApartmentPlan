@@ -6,7 +6,7 @@ internal sealed class LayoutDebounce {
  double due;public bool Pending{get;private set;}
  public void Schedule(double now){due=now+1;Pending=true;}
  public void Cancel(){Pending=false;}
- public bool Take(double now){if(!Pending||now<due)return false;Pending=false;return true;}
+ public bool Take(double now,bool dragging=false){if(dragging||!Pending||now<due)return false;Pending=false;return true;}
 }
 // One active worker, one replaceable pending request. Poll never waits. No
 // game objects are touched here; callers submit detached managed snapshots.

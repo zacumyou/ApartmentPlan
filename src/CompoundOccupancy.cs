@@ -10,7 +10,7 @@ public partial class PlanSystem {
  void ClearOccupancy(){occupancyWork?.Dispose();occupancyWork=null;occupancyPlan=-1;nextOccupancy=0;ParkedCount=OccupiedHomes=LiveParkingCapacity=LiveHomeCapacity=null;}
  void TickOccupancy(){
   if(SelectedPlan!=occupancyPlan){ClearOccupancy();occupancyPlan=SelectedPlan;}
-  var stored=SelectedStored;if(stored==null||!IsBuilt(stored))return;
+  var stored=SelectedStored;if(stored==null||stored.Released||!IsBuilt(stored))return;
   if(occupancyWork==null){if(UnityEngine.Time.unscaledTime<nextOccupancy)return;occupancyWork=ReadOccupancy(stored).GetEnumerator();}
   var watch=System.Diagnostics.Stopwatch.StartNew();
   for(int i=0;i<24&&watch.Elapsed.TotalMilliseconds<1.5;i++)if(!occupancyWork.MoveNext()){occupancyWork.Dispose();occupancyWork=null;nextOccupancy=UnityEngine.Time.unscaledTime+3;Revision++;break;}

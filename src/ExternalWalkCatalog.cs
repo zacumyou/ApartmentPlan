@@ -11,7 +11,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 namespace ApartmentPlan {
 public partial class PlanSystem {
- struct WalkRoadQuery:INativeQuadTreeIterator<Entity,QuadTreeBoundsXZ>{
+ internal struct WalkRoadQuery:INativeQuadTreeIterator<Entity,QuadTreeBoundsXZ>{
   public Bounds2 Bounds;public NativeList<Entity> Items;
   public bool Intersect(QuadTreeBoundsXZ b)=>MathUtils.Intersect(Bounds,b.m_Bounds.xz);
   public void Iterate(QuadTreeBoundsXZ b,Entity e){if(Intersect(b))Items.Add(e);}

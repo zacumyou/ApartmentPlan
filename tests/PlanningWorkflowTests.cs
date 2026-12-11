@@ -34,14 +34,29 @@ public partial class PlanSystem {
  void ClearRoadEdit()=>Roads.Clear();
  void CancelLayout(){LayoutPending=false;layoutDebounce.Cancel();}
  void ScheduleLayout()=>layoutDebounce.Schedule(0);
- void CalculateLayout(Action rejected=null){LayoutOutdated=true;LayoutPending=true;}
+ void CalculateLayout(Action rejected=null){waitForSiteCalculation=false;LayoutOutdated=true;LayoutPending=true;}
  void FinishCalculation(){CancelLayout();LayoutOutdated=false;Draft=new Plan();}
+ string DraftSettingsKey()=>Mod.Options.PlanMode+"-"+Mod.Options.EntranceLength+"-"+Mod.Options.ParkingInOpenSpace;
  void LoadDefaultModeAssets()=>Selected.Add("test-house");
  void DetectVillaConnections(){if(Entrances.Count==0){Entrances.Add(Boundary[0]);VillaConnections.Add(new VillaConnection());}Entrance=Entrances[0];}
  void ClearInputHistory(){boundaryRedo.Clear();entranceRedo.Clear();}
  void CancelCompoundReplacement(){} void ClearForcedBuilding(){} void Activate(){NativeAuditAvailable=false;} void ResetDeletionDialog(){} void RenderDraft(){}
  static void Expect(bool ok,string action){if(!ok)throw new Exception(action);}
  static int Scenarios(){
+  var shared=new PlanSystem();shared.Mod.Options.AutoCalculate=true;shared.LoadDefaultModeAssets();
+  shared.Boundary.AddRange(new[]{new Point(0,0),new Point(90,0)});
+  shared.SwitchPlanMode(2);Expect(shared.Mode=="boundary"&&shared.Boundary.Count==2,"lost unfinished apartment site");
+  shared.Boundary.Add(new Point(90,70));shared.EnterEntranceStage();shared.Entrances.Add(shared.Boundary[0]);shared.Entrance=shared.Boundary[0];
+  for(int i=0;i<30;i++){shared.Boundary[2]=new Point(90,71+i);shared.SiteChanged();}
+  shared.Rebuild();Expect(!shared.LayoutPending&&!shared.layoutDebounce.Pending&&shared.LayoutOutdated,"site edit calculated before confirmation");
+  shared.SwitchPlanMode(0);Expect(shared.Boundary.Count==3&&shared.Boundary[2].Y==100&&shared.Entrances.Count==1&&!shared.layoutDebounce.Pending,"stale apartment site on return");
+  var resume=new PlanSystem();resume.Mod.Options.AutoCalculate=true;resume.LoadDefaultModeAssets();
+  resume.Boundary.AddRange(new[]{new Point(0,0),new Point(80,0),new Point(80,80)});
+  resume.Entrances.Add(resume.Boundary[0]);resume.Entrance=resume.Entrances[0];resume.Mode="preview";resume.FinishCalculation();
+  var original=resume.Draft;resume.SwitchPlanMode(2);resume.SwitchPlanMode(0);
+  Expect(ReferenceEquals(original,resume.Draft)&&resume.CanReviewLayout&&!resume.layoutDebounce.Pending,"ready alternative lost on tab return");
+  resume.SwitchPlanMode(2);resume.Mod.Options.EntranceLength++;resume.SwitchPlanMode(0);
+  Expect(resume.LayoutOutdated&&resume.layoutDebounce.Pending,"changed shared setting reused stale preview");
   int runs=0;
   foreach(int start in new[]{0,1,2})
   foreach(int via in new[]{0,1,2}.Where(v=>v!=start))
@@ -72,9 +87,9 @@ public partial class PlanSystem {
    Expect(p.Mode==(sharesSite?"entrance":"boundary")&&p.Boundary.Count==(sharesSite?3:0)&&p.Draft==null&&!p.LayoutPending&&!p.NativeAuditAvailable,"incorrect site transfer");
    if(sharesSite)Expect(p.Elevation==27&&p.Entrances.Count==1&&p.EditingPlan<0,"lost site elevation or entrance, or inherited save identity");
    p.EditingPlan=82;p.ZonePoints.Add(new Point(3,4));p.Elevation=11;
-   if(removal=="suspended")p.ForgetDemolishedPlan(81);
-   if(removal=="active")p.ForgetDemolishedPlan(82);
-   if(removal=="unrelated")p.ForgetDemolishedPlan(93);
+   if(removal=="suspended")p.ForgetCompoundSelection(81);
+   if(removal=="active")p.ForgetCompoundSelection(82);
+   if(removal=="unrelated")p.ForgetCompoundSelection(93);
    int third=3-start-via;p.SwitchPlanMode(third);p.ChangeAutoCalculation();p.SwitchPlanMode(start);
    if(removal=="suspended")Expect(p.Mode=="boundary"&&p.EditingPlan<0&&p.Boundary.Count==0&&p.Draft==null,"deleted tab revived");
    else{

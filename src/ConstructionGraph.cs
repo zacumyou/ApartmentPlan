@@ -18,6 +18,7 @@ public static class ConstructionGraph {
      entries.Add(index);
     }
   }
+  public void Reset(){foreach(var bucket in cells.Values)bucket.Clear();}
   public List<int> At(Point p)=>cells.TryGetValue((Cell(p.X),Cell(p.Y)),out var entries)?entries:null;
   public void Collect(ConstructionEdge edge,double pad,HashSet<int> result){
    result.Clear();
@@ -36,7 +37,8 @@ public static class ConstructionGraph {
   double u=SiteFrame.Dot(c-a,unit),v=SiteFrame.Dot(d-a,unit);
   return Math.Min(length,Math.Max(u,v))-Math.Max(0,Math.Min(u,v))>.5;
  }
- public static List<ConstructionEdge> Create(Plan plan,bool preserveCurves=true){
+ public static List<ConstructionEdge> Create(Plan plan,bool preserveCurves=true)=>Build(plan,preserveCurves,null);
+ internal static List<ConstructionEdge> Build(Plan plan,bool preserveCurves,Func<Point,Point,double,bool> reserve){
   var raw=new List<ConstructionEdge>();
   foreach(var route in plan.ConstructionRoutes.Concat(plan.Routes)){
    var points=preserveCurves&&route.Curves?.Count>0?route.Points:Simplify(route.Points,.35);
@@ -87,12 +89,17 @@ public static class ConstructionGraph {
    var e=raw[i];var t=cuts[i].Distinct().OrderBy(x=>x).ToList();
    for(int k=1;k<t.Count;k++){var a=e.A+(e.B-e.A)*t[k-1];var b=e.A+(e.B-e.A)*t[k];if((b-a).Length<.000001)continue;if(keys.Add(SpanKey(a,b)))result.Add(new ConstructionEdge{A=a,B=b,Use=e.Use,Width=e.Width});}
   }
+  // ConstructionCurves emits the exact alley endpoints. Weld nearby street
+  // samples to those nodes so the access graph keeps the same curb position.
+  var alleyNodes=plan.VillaExistingRoadsOnly&&plan.VillaRoadOverlap>0
+   ?new HashSet<(long,long)>(plan.ConstructionRoutes.Where(r=>r.Use=="aisle").SelectMany(r=>r.Points).Select(q=>RoundedNode(plan.World(q)))):null;
   // Nearby cuts can create sub-10cm junction spans. Dropping that edge alone
   // disconnects the road graph. Contract its two nodes across every incident
   // edge instead, retaining the first (main-road-priority) endpoint.
   while(true){
    var shortEdge=result.FirstOrDefault(e=>(e.B-e.A).Length<.1);if(shortEdge==null)break;
    var a=shortEdge.A;var b=RoundedNode(shortEdge.B);
+   if(alleyNodes!=null&&alleyNodes.Contains(b)&&!alleyNodes.Contains(RoundedNode(a))){b=RoundedNode(a);a=shortEdge.B;}
    foreach(var e in result){if(RoundedNode(e.A).Equals(b))e.A=a;if(RoundedNode(e.B).Equals(b))e.B=a;}
    result.Remove(shortEdge);result.RemoveAll(e=>(e.B-e.A).Length<.000001);
   }
@@ -115,7 +122,7 @@ public static class ConstructionGraph {
    result.Remove(edge);welded=true;break;
   }}
   MergeStraight(result);
-  if(!plan.Tower&&!plan.VillaExistingRoadsOnly)JoinRibbonComponents(result,plan.Villa);
+  if(!plan.Tower&&!plan.VillaExistingRoadsOnly)JoinRibbonComponents(result,plan.Villa,plan,reserve);
   if(!plan.Tower&&!plan.Villa)RemoveCoveredJunctionStubs(plan,result);
   return result;
  }
@@ -137,36 +144,144 @@ public static class ConstructionGraph {
  }
  // Join separate vehicle components only where an endpoint already lies in
  // another road ribbon. This does not bridge unrelated roads across empty land.
- static void JoinRibbonComponents(List<ConstructionEdge> edges,bool preserveHeading){
+ static void JoinRibbonComponents(List<ConstructionEdge> edges,bool preserveHeading,Plan plan,Func<Point,Point,double,bool> reserve){
+  // Joins change the graph. Keep scratch storage local to this invocation
+  // and reuse it for each rebuild without retaining edges between plans.
+  var roads=new List<ConstructionEdge>(edges.Count);
+  var incident=new Dictionary<(long,long),List<int>>(edges.Count+1);
+  var queue=new List<int>(edges.Count);
+  var component=new int[edges.Count];EdgeGrid targets=null;
   while(true){
-   var roads=edges.Where(e=>e.Use!="pedestrian").ToList();
-   var incident=new Dictionary<(long,long),List<int>>();
-   for(int i=0;i<roads.Count;i++)foreach(var p in new[]{roads[i].A,roads[i].B}){var key=RoundedNode(p);if(!incident.TryGetValue(key,out var list))incident[key]=list=new List<int>();list.Add(i);}
-   var component=Enumerable.Repeat(-1,roads.Count).ToArray();int count=0;
-   for(int i=0;i<roads.Count;i++){if(component[i]>=0)continue;var queue=new List<int>{i};component[i]=count;
-    for(int at=0;at<queue.Count;at++){int j=queue[at];foreach(var p in new[]{roads[j].A,roads[j].B})foreach(int k in incident[RoundedNode(p)])if(component[k]<0){component[k]=count;queue.Add(k);}}count++;
+   roads.Clear();foreach(var e in edges)if(e.Use!="pedestrian")roads.Add(e);
+   if(roads.Count<2)return;
+   if(component.Length<roads.Count)component=new int[roads.Count*2];
+   foreach(var bucket in incident.Values)bucket.Clear();
+   for(int i=0;i<roads.Count;i++){
+    component[i]=-1;
+    for(int side=0;side<2;side++){
+     var key=RoundedNode(side==0?roads[i].A:roads[i].B);
+     if(!incident.TryGetValue(key,out var list))incident[key]=list=new List<int>(3);
+     list.Add(i);
+    }
+   }
+   int count=0;
+   for(int i=0;i<roads.Count;i++){
+    if(component[i]>=0)continue;
+    queue.Clear();queue.Add(i);component[i]=count;
+    for(int at=0;at<queue.Count;at++){
+     var e=roads[queue[at]];
+     for(int side=0;side<2;side++)foreach(int k in incident[RoundedNode(side==0?e.A:e.B)])
+      if(component[k]<0){component[k]=count;queue.Add(k);}
+    }
+    count++;
    }
    if(count<2)return;
-   var targets=new EdgeGrid();
-   for(int i=0;i<roads.Count;i++)targets.Add(i,roads[i],roads[i].Width/2+.030001);
+   if(targets==null)targets=new EdgeGrid();else targets.Reset();
+   for(int i=0;i<roads.Count;i++)targets.Add(i,roads[i],roads[i].Width/2+(preserveHeading ? .030001 : 1.001));
    ConstructionEdge source=null,target=null;Point from=default,to=default;double best=double.MaxValue;
-   for(int i=0;i<roads.Count;i++)foreach(var p in new[]{roads[i].A,roads[i].B}){
+   for(int i=0;i<roads.Count;i++)for(int side=0;side<2;side++){
+    var p=side==0?roads[i].A:roads[i].B;
     if(preserveHeading&&incident[RoundedNode(p)].Count!=1)continue;
     var nearby=targets.At(p);if(nearby==null)continue;
     foreach(int j in nearby){
     if(component[i]==component[j])continue;var e=roads[j];var d=e.B-e.A;double length2=SiteFrame.Dot(d,d);if(length2<1e-8)continue;
     Point q;if(preserveHeading){if(!ForwardJoin(roads[i],p,e,e.Width/2+.03,out q))continue;}else{double t=SiteFrame.Dot(p-e.A,d)/length2;if(t<0||t>1)continue;q=e.A+d*t;}double gap=(q-p).Length;
     if(gap<=.000001||gap>e.Width/2+.03||gap>=best)continue;
-    if(roads.Any(r=>ParallelRibbons(p,q,roads[i].Width,r.A,r.B,r.Width)))continue;
+    bool blocked=false;
+    foreach(var r in roads)if(ParallelRibbons(p,q,roads[i].Width,r.A,r.B,r.Width)){blocked=true;break;}
+    if(blocked)continue;
     source=roads[i];target=e;from=p;to=q;best=gap;
    }}
-   if(target==null)return;
+   if(target==null){
+    if(!preserveHeading&&JoinCoveredEnd(edges,roads,incident,component,targets,plan,reserve))continue;
+    return;
+   }
    // Use exact shared endpoints on both halves, not independent projections.
    if((to-target.A).Length<.1)to=target.A;
    else if((to-target.B).Length<.1)to=target.B;
    else{edges.Add(new ConstructionEdge{A=to,B=target.B,Use=target.Use,Width=target.Width});target.B=to;}
    edges.Add(new ConstructionEdge{A=from,B=to,Use=source.Use,Width=source.Width});
   }
+ }
+ // A short parking aisle tail can occupy the final metres of an incoming
+ // wider street. Replace only a redundant terminal stub. Any strip outside
+ // the existing pavement needs a checked, full-width raster reservation.
+ static bool JoinCoveredEnd(List<ConstructionEdge> edges,List<ConstructionEdge> roads,
+  Dictionary<(long,long),List<int>> incident,int[] component,EdgeGrid targets,Plan plan,Func<Point,Point,double,bool> reserve){
+  for(int i=0;i<roads.Count;i++){
+   var incoming=roads[i];if(incoming.Use!="aisleWide"&&incoming.Use!="aisle")continue;
+   for(int sideIndex=0;sideIndex<2;sideIndex++){
+    var end=sideIndex==0?incoming.A:incoming.B;
+    if(incident[RoundedNode(end)].Count!=1)continue;
+    var near=targets.At(end);if(near==null)continue;
+    var start=(end-incoming.A).Length<.001?incoming.B:incoming.A;var dir=VillaGeometry.Unit(end-start);
+    foreach(int j in near){
+     var cross=roads[j];if(component[i]==component[j]||cross.Use!="aisle"||Math.Abs(SiteFrame.Dot(dir,VillaGeometry.Unit(cross.B-cross.A)))>.0001)continue;
+     if(!ForwardJoin(incoming,end,cross,cross.Width/2+1.001,out var hit))continue;
+     if(Math.Min((hit-cross.A).Length,(hit-cross.B).Length)<.1)continue;
+     if(TryTrimTail(edges,roads,incident,plan,reserve,incoming,cross,start,end,dir,hit))return true;
+    }
+   }
+  }
+  return false;
+ }
+ static bool TryTrimTail(List<ConstructionEdge> edges,List<ConstructionEdge> roads,Dictionary<(long,long),List<int>> incident,
+  Plan plan,Func<Point,Point,double,bool> reserve,ConstructionEdge incoming,ConstructionEdge cross,Point start,Point end,Point dir,Point hit){
+  var root=(hit-cross.A).Length<(hit-cross.B).Length?cross.A:cross.B;
+  if(incident[RoundedNode(root)].Count==1)root=(root-cross.A).Length<.01?cross.B:cross.A;
+  var arms=incident[RoundedNode(root)];if(arms.Count<3)return false;
+  foreach(int k in arms){
+   var tail=roads[k];if(tail==cross||tail.Use!="aisle"||tail.Width>incoming.Width)continue;
+   var leaf=(tail.A-root).Length<.01?tail.B:tail.A;
+   if(incident[RoundedNode(leaf)].Count!=1||(leaf-root).Length>cross.Width/2+1.001||
+      (root-hit).Length>=(incoming.Width+tail.Width)/2-.05||
+      SiteFrame.Dot(VillaGeometry.Unit(root-leaf),dir)<1-1e-10||
+      (leaf-root).Length>(hit-start).Length||edges.Any(e=>e.Use=="pedestrian"&&((e.A-leaf).Length<.03||(e.B-leaf).Length<.03)))continue;
+   if(roads.Any(r=>r!=tail&&ParallelRibbons(end,hit,incoming.Width,r.A,r.B,r.Width)))continue;
+   // Prefer complete ribbon coverage. A raster cell can leave one metre beyond it.
+   var side=new Point(-dir.Y,dir.X)*(incoming.Width/2);
+   bool Covered(Point corner)=>arms.Any(n=>{
+    var r=roads[n];return r.Use==cross.Use&&r.Width==cross.Width&&
+     Math.Abs(SiteFrame.Dot(VillaGeometry.Unit(r.B-r.A),dir))<.0001&&
+     (VillaGeometry.Nearest(corner,r.A,r.B)-corner).Length<.001;
+   });
+   var tipSide=new Point(-dir.Y,dir.X)*(tail.Width/2);
+   bool covered=(end-hit).Length<=cross.Width/2+.001&&Covered(hit+side)&&Covered(hit-side)&&
+     ((root-hit).Length+tail.Width/2<=incoming.Width/2+.001||
+      (leaf-root).Length<=cross.Width/2+.001&&Covered(root+tipSide)&&Covered(root-tipSide));
+   Parcel box=null;
+   if(!covered){
+    if(!ParallelRibbons(end,hit,incoming.Width,root,leaf,tail.Width))continue;
+    var outline=VillaGeometry.Box(plan.Local((hit+end)*.5),VillaGeometry.Unit(plan.Local(hit)-plan.Local(end)),incoming.Width,(hit-end).Length);
+    box=VillaGeometry.Bounds(outline);
+    if(!Layout.Contains(box,plan.Boundary.Select(plan.Local).ToList())||
+       plan.Parcels.Any(p=>(p.Kind==0||p.Kind==2||p.Kind==3||p.Kind==4||p.Kind==5||p.Kind==6||p.Kind==7)&&Layout.Overlap(box,p)))continue;
+   }
+   if(plan.Parcels.Any(lot=>lot.Access.HasValue&&
+      (VillaGeometry.Nearest(plan.World(lot.Access.Value),root,leaf)-plan.World(lot.Access.Value)).Length<=tail.Width/2+1))continue;
+   var contacts=new[]{plan.Local(end),plan.Local(leaf),plan.Local(hit),plan.Local(root)};
+   if(plan.Routes.Concat(plan.ConstructionRoutes).Any(r=>r.Use!="pedestrian"&&r.Curves?.Any(c=>
+     contacts.Any(q=>c.NearBounds(q,.1)&&(c.At(c.Parameter(q))-q).Length<.1))==true))continue;
+   if(!covered){
+    if(reserve!=null){
+     if(!reserve(plan.Local(end),plan.Local(hit),incoming.Width))continue;
+    }else{
+     // Replay only on road cells already reserved by the planner. Absent
+     // cells can be a manual exclusion and must not be treated as free.
+     double area=0;
+     foreach(var r in plan.Parcels)if(r.Kind==1&&Layout.Overlap(r,box)){
+      area+=Math.Max(0,Math.Min(box.X+box.W,r.X+r.W)-Math.Max(box.X,r.X))*
+            Math.Max(0,Math.Min(box.Y+box.D,r.Y+r.D)-Math.Max(box.Y,r.Y));
+     }
+     if(area+.001<box.Area)continue;
+    }
+   }
+   edges.Remove(tail);
+   edges.Add(new ConstructionEdge{A=hit,B=cross.B,Use=cross.Use,Width=cross.Width});cross.B=hit;
+   if((end-incoming.A).Length<.001)incoming.A=hit;else incoming.B=hit;
+   return true;
+  }
+  return false;
  }
  // Remove only a leaf wholly covered by a straight through-road of the same
  // role/width. Never weld two junctions or move an existing branch endpoint.
