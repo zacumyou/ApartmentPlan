@@ -168,6 +168,11 @@ public partial class ConstructionTool {
  }
  void CaptureOwnership(){
   OwnedEntities.Clear();OwnedEntities.AddRange(stagedRoads.Where(Live));OwnedEntities.AddRange(appliedTrees);OwnedEntities.AddRange(appliedBuildings);OwnedEntities.AddRange(appliedBays);OwnedEntities.AddRange(appliedPavement);
+  int unverified=CollectNewRoads(OwnedEntities);
+  Trace.Event("plan.ownership.capture","roots="+OwnedEntities.Count);
+  if(unverified>0)Trace.Event("construction.ownership.unverified","newRoads="+unverified+"; excluded from deletion ownership",true);
+ }
+ int CollectNewRoads(List<Entity> result){
   int unverified=0;var planned=submittedCourses.GroupBy(c=>c.Prefab).ToDictionary(g=>g.Key,g=>g.Select(c=>RoadCurve(c.Curve)).ToArray());
   using(var entities=temps.ToEntityArray(Allocator.Temp))foreach(var e in entities){
    if(Plans?.Draft?.ReferenceStreetsOnly()==true)continue;
@@ -176,11 +181,10 @@ public partial class ConstructionTool {
    if(!CompoundRoadPolicy.CaptureCandidate(t.m_Original!=Entity.Null,(t.m_Flags&TempFlags.Delete)!=0,(t.m_Flags&TempFlags.Replace)!=0,EntityManager.HasComponent<Owner>(e),EntityManager.HasComponent<Game.Net.Node>(e),(t.m_Flags&TempFlags.Combine)!=0))continue;
    if(EntityManager.HasComponent<Game.Net.Edge>(e)){
     if(!EntityManager.HasComponent<Game.Net.Curve>(e)||!EntityManager.HasComponent<PrefabRef>(e)||!planned.TryGetValue(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab,out var courses)||!CompoundRoadPolicy.NewlyPlanned(RoadCurve(EntityManager.GetComponentData<Game.Net.Curve>(e).m_Bezier),courses,ExistingRoadsNear(RoadCurve(EntityManager.GetComponentData<Game.Net.Curve>(e).m_Bezier)))){unverified++;continue;}
-    OwnedEntities.Add(e);
-   }else if(EntityManager.HasComponent<Game.Net.Node>(e))OwnedEntities.Add(e);
+    result.Add(e);
+   }else if(EntityManager.HasComponent<Game.Net.Node>(e))result.Add(e);
   }
-  Trace.Event("plan.ownership.capture","roots="+OwnedEntities.Count);
-  if(unverified>0)Trace.Event("construction.ownership.unverified","newRoads="+unverified+"; excluded from deletion ownership",true);
+  return unverified;
  }
  bool OwnedNode(Entity node){
   if(!EntityManager.HasBuffer<Game.Net.ConnectedEdge>(node))return false;

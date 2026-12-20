@@ -21,6 +21,7 @@ public partial class ConstructionTool:ToolBaseSystem {
  readonly List<Entity> appliedBuildings=new List<Entity>();
  readonly List<Entity> appliedBays=new List<Entity>();
  readonly List<Tuple<Entity,float3,quaternion>> expectedBays=new List<Tuple<Entity,float3,quaternion>>();
+ readonly HashSet<int> turnedBuildings=new HashSet<int>();
  readonly List<Tuple<Entity,float3,quaternion>> expected=new List<Tuple<Entity,float3,quaternion>>();
  readonly List<Tuple<Entity,float3,float3,float>> bayDefinitions=new List<Tuple<Entity,float3,float3,float>>();
  EntityQuery temps;int frame,attachmentPass,surfacePass;bool submitted,applyRequested,committed;
@@ -176,11 +177,12 @@ public partial class ConstructionTool:ToolBaseSystem {
    SetProgress(25);foreach(var step in SubmitPavementSteps(s,graph))yield return step;SetProgress(35);
    foreach(var step in SubmitTreesSteps(s))yield return step;SetProgress(45);
   }
+  turnedBuildings.Clear();
   int totalBuildings=s.Draft.Parcels.Count(p=>ConstructionPhases.Building(s.Draft,p));
   foreach(var parcel in s.Draft.Parcels.Where(p=>ConstructionPhases.Building(s.Draft,p))){
    // Imported prefabs may have a different registered PrefabID type. Retain the
    // canonical entity discovered by the catalog instead of inventing an ID.
-   var asset=s.Assets.Find(a=>a.Id==parcel.AssetId);if(asset==null||!s.BuildingPrefabs.TryGetValue(parcel.AssetId,out var entity)||!EntityManager.Exists(entity)||!EntityManager.HasComponent<BuildingData>(entity))throw new InvalidOperationException("Missing building: "+parcel.AssetId);
+   var asset=s.AssetById(parcel.AssetId);if(asset==null||!s.BuildingPrefabs.TryGetValue(parcel.AssetId,out var entity)||!EntityManager.Exists(entity)||!EntityManager.HasComponent<BuildingData>(entity))throw new InvalidOperationException("Missing building: "+parcel.AssetId);
    var center=new Point(parcel.X+parcel.W/2,parcel.Y+parcel.D/2);
    // Installed BuildingUtils.CalculateFrontPosition uses local +Z.
    // Choose only rotations preserving the actual prefab lot size.
@@ -188,6 +190,7 @@ public partial class ConstructionTool:ToolBaseSystem {
    var f=s.Draft.Right*forward.X+s.Draft.Forward*forward.Y;var rotation=quaternion.LookRotationSafe(new float3((float)f.X,0,(float)f.Y),math.up());var position=Ground(s.Draft.World(center));
    var definition=Definition(entity);EntityManager.AddComponentData(definition,new ObjectDefinition{m_Position=position,m_Rotation=rotation,m_Probability=100,m_PrefabSubIndex=-1,m_Scale=1,m_Intensity=1,m_ParentMesh=-1});
    if(!previewModels)SubmitBuildingChildren(entity,position,rotation);
+   if(RotationLayout.Manual(s.Draft,parcel))turnedBuildings.Add(expected.Count);
    expected.Add(Tuple.Create(entity,position,rotation));
    SetProgress(ConstructionPhases.Range(previewModels?25:45,60,expected.Count,totalBuildings));
    // These definitions do not become visible until the batch is published.

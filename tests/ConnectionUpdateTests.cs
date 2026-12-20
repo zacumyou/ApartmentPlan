@@ -47,7 +47,7 @@ static class ConnectionUpdateTests {
   double cell=(double)typeof(ResidentialLayout).GetField("cell",flags).GetValue(solver);
   foreach(var start in new[]{new Point(20,4),new Point(20,96)}){
    Func<int,int,bool> target=(x,y)=>Math.Abs(x0+(x+.5)*cell)<.6;
-   var route=(List<Point>)Call("FindRoute",start,target,3d,true,double.MaxValue);
+   var route=(List<Point>)Call("FindRoute",start,target,3d,true,double.MaxValue,false);
    if(route==null)throw new Exception("entrance walkway detour missing");Call("DrawRoute",route,3d,"pedestrian");
   }
   Call("OpenSpaceWalks");

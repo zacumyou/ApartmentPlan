@@ -119,7 +119,13 @@ public static class VillaGeometry {
   for(int i=0;i<vertices.Count;i++){var prev=vertices[(i+vertices.Count-1)%vertices.Count]-vertices[i];var next=vertices[(i+1)%vertices.Count]-vertices[i];double trim=Math.Min(16,Math.Min(prev.Length,next.Length)*.3);before[i]=vertices[i]+Unit(prev)*trim;after[i]=vertices[i]+Unit(next)*trim;}
   var curves=new List<PlanBezier>();for(int i=0;i<vertices.Count;i++){var v=vertices[i];curves.Add(new PlanBezier{A=before[i],B=before[i]+(v-before[i])*.6666667,C=after[i]+(v-after[i])*.6666667,D=after[i]});int j=(i+1)%vertices.Count;curves.Add(new PlanBezier{A=after[i],B=after[i]+(before[j]-after[i])*(1d/3),C=after[i]+(before[j]-after[i])*(2d/3),D=before[j]});}return curves;
  }
- public static List<Point> Sample(PlanBezier curve,double step=2){int count=Math.Max(2,(int)Math.Ceiling(((curve.B-curve.A).Length+(curve.C-curve.B).Length+(curve.D-curve.C).Length)/step));return Enumerable.Range(0,count+1).Select(i=>curve.At(i/(double)count)).ToList();}
+ internal static int SampleSteps(PlanBezier curve,double step)=>Math.Max(2,(int)Math.Ceiling(((curve.B-curve.A).Length+(curve.C-curve.B).Length+(curve.D-curve.C).Length)/step));
+ public static List<Point> Sample(PlanBezier curve,double step=2){
+  int count=SampleSteps(curve,step);
+  var points=new List<Point>(count+1);
+  for(int i=0;i<=count;i++)points.Add(curve.At(i/(double)count));
+  return points;
+ }
  public static List<List<Point>> BoundarySides(IList<Point> poly){
   int n=poly.Count;var corners=Enumerable.Range(0,n).OrderByDescending(i=>1-SiteFrame.Dot(Unit(poly[i]-poly[(i+n-1)%n]),Unit(poly[(i+1)%n]-poly[i]))).Take(4).OrderBy(i=>i).ToArray();var sides=new List<List<Point>>();
   for(int k=0;k<corners.Length;k++){int end=corners[(k+1)%corners.Length];var side=new List<Point>{poly[corners[k]]};for(int i=(corners[k]+1)%n;i!=end;i=(i+1)%n)side.Add(poly[i]);side.Add(poly[end]);sides.Add(side);}return sides;

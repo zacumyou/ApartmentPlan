@@ -12,6 +12,9 @@ public partial class PlanSystem {
  sealed class AssetPacks {
   public string Id,NameKey;
  }
+ // Catalog corrections edit the same objects. Replace the index together with the snapshot.
+ internal readonly Dictionary<string,Asset> AssetsById=new Dictionary<string,Asset>(StringComparer.Ordinal);
+ internal Asset AssetById(string id)=>id!=null&&AssetsById.TryGetValue(id,out var a)?a:null;
  readonly Dictionary<string,AssetPacks[]> buildingPacks=new Dictionary<string,AssetPacks[]>();
  readonly HashSet<string> builtinBuildings=new HashSet<string>();
  readonly HashSet<string> subscribedAssets=new HashSet<string>(StringComparer.Ordinal);
@@ -94,7 +97,7 @@ public partial class PlanSystem {
    uiSystem.GetTitleAndDescription(e,out asset.NameKey,out _);assets.Add(asset);entitiesById.Add(asset.Id,e);
   }
   assets.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
-  Assets.Clear();Assets.AddRange(assets);BuildingPrefabs.Clear();foreach(var pair in entitiesById)BuildingPrefabs.Add(pair.Key,pair.Value);
+  Assets.Clear();Assets.AddRange(assets);AssetsById.Clear();foreach(var asset in assets)AssetsById.Add(asset.Id,asset);BuildingPrefabs.Clear();foreach(var pair in entitiesById)BuildingPrefabs.Add(pair.Key,pair.Value);
   RestoreAssetPreferences();if(Villa&&string.IsNullOrEmpty(Mod.Options.VillaSelectedAssetsJson))foreach(var a in Assets.Where(VillaLayout.Candidate))Selected.Add(a.Id);EntranceLength=Mod.Options.EntranceLength;
   yield return true;
  }

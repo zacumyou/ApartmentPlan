@@ -629,9 +629,7 @@
   "AP.Polygon": "Polygone",
   "AP.Brush": "Pinceau",
   "AP.BrushDiameter": "Diamètre",
-  "AP.BrushShape": "Impossible de valider la zone. Annulez le dernier trait ou simplifiez le contour.",
-
-
+  "AP.BrushShape": "Impossible de former une seule zone. Vos coups de pinceau sont conservés.",
   "AP.FilterSize": "Terrain (cases)",
   "AP.FilterPack": "Pack",
   "AP.FilterSource": "Origine",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Jeu de base",
   "AP.LocalAsset": "Local",
   "AP.SlabAngle": "Angle du plan",
-  "AP.CalculatePlan": "Calculer le plan"
+  "AP.CalculatePlan": "Calculer le plan",
+  "AP.rotateLayout": "Réorganiser les routes et bâtiments",
+  "AP.TurnedRoadWarning": "Certains bâtiments pivotés risquent de ne plus avoir accès à la route.",
+  "AP.TurnedRoadStage": "Certains bâtiments pivotés risquent de ne plus avoir accès à la route. Applique construit d'abord des routes, puis des bâtiments après la mise en marche.",
+  "AP.RotateAll": "Pivoter tous les bâtiments",
+  "AP.RotateOne": "Pivoter le bâtiment",
+  "AP.BrushSmall": "La zone fait moins de 100 m². Peignez un peu plus."
 }

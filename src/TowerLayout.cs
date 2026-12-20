@@ -66,7 +66,7 @@ public static class TowerLayout {
   }
   if(entrancesOnly)return p;
   var selected=assets.Where(a=>a.Id!=o.TowerParking?.Id&&a.Width>0&&a.Depth>0).ToList();if(selected.Count==0)return p;
-  double angle=rules["Angle"]*Math.PI/180;var forward=new Point(Math.Sin(angle),-Math.Cos(angle));var right=new Point(-forward.Y,forward.X);double gap=Math.Max(0,rules["BuildingGap"]-rules["GapTolerance"]),step=rules["PackingStep"];
+  double angle=((rules["Angle"]+o.GridRotation)%360)*Math.PI/180;var forward=new Point(Math.Sin(angle),-Math.Cos(angle));var right=new Point(-forward.Y,forward.X);double gap=Math.Max(0,rules["BuildingGap"]-rules["GapTolerance"]),step=rules["PackingStep"];
   bool EscapeFits(Point center,Asset asset,Point[] lot,Point facing,bool boundaryOnly=false){
    var forward=facing;var right=new Point(-facing.Y,facing.X);
    var mid=center+forward*(asset.Depth/2+width/2);double half=Math.Max(1,asset.Width/2-4);

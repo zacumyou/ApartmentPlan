@@ -629,9 +629,7 @@
   "AP.Polygon": "多边形",
   "AP.Brush": "画笔",
   "AP.BrushDiameter": "直径",
-  "AP.BrushShape": "无法确认区域。请撤销最后一笔或简化边界。",
-
-
+  "AP.BrushShape": "无法合并为一个区域。已保留涂画的部分。",
   "AP.FilterSize": "占地大小（格）",
   "AP.FilterPack": "资源包",
   "AP.FilterSource": "来源",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "游戏内置",
   "AP.LocalAsset": "本地",
   "AP.SlabAngle": "小区布局角度",
-  "AP.CalculatePlan": "计算布局"
+  "AP.CalculatePlan": "计算布局",
+  "AP.rotateLayout": "重新布置道路和建筑",
+  "AP.TurnedRoadWarning": "部分旋转后的建筑可能无法连接道路。",
+  "AP.TurnedRoadStage": "部分旋转后的建筑可能无法连接道路。 应用首先是道路,然后是车道初始化后的建筑.",
+  "AP.RotateAll": "旋转全部建筑",
+  "AP.RotateOne": "旋转所选建筑",
+  "AP.BrushSmall": "区域不足 100 平方米，请再涂一些。"
 }

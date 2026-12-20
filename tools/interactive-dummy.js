@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id),h=React.createElement;
 const bindings=new Map(), subscribers=new Set();
 const translate=(key,fallback)=>translations[key]??fallback??key;
 const assets=Array.from({length:14},(_,i)=>({Id:'sample'+i,Name:i<4?'CS KR 2x2 주택 '+(i+1):'한빛 아파트 '+(i+1),Width:i<4?16:48,Depth:i<4?16:32,Homes:i<4?4:120,Height:i<4?12:72,Footprint:i<4?160:960}));
-const defaults=()=>({open:true,mode:'preview',planMode:0,points:4,entrances:1,hasDraft:true,canSave:true,autoCalculate:true,selected:['sample0','sample6'],snaps:Array(7).fill(true),saved:[],networks:[],areas:{0:6700,1:2200,3:1400},tower:{parking:'sample0',rules:['BuildingGap','Angle','BuildingBoundary'].map((id,i)=>({id,defaultValue:[20,45,4][i],value:[18,45,4][i],min:0,max:[50,180,20][i],step:1})),surfaces:[]},status:'AP.Ready'});
+const defaults=()=>({open:true,mode:'preview',planMode:0,points:4,entrances:1,hasDraft:true,canSave:true,autoCalculate:true,selected:['sample0','sample6'],snaps:Array(7).fill(true),saved:[],networks:[],areas:{0:6700,1:2200,3:1400},tower:{parking:'sample0',rules:['BuildingGap','Angle','BuildingBoundary'].map((id,i)=>({id,defaultValue:[20,45,4][i],value:[18,45,4][i],min:0,max:[50,360,20][i],step:1})),surfaces:[]},status:'AP.Ready'});
 let state=defaults(),timer,history=[];
 function publish(){
  state.boundaryValid=state.points>=3;state.canReviewLayout=!!(state.entrances&&state.selected.length&&state.hasDraft&&!state.calculating&&!state.layoutOutdated);
@@ -40,6 +40,8 @@ function command(k,v){
  case 'save':state.saved.push({id:state.saved.length+1,name:'테스트 계획도 '+(state.saved.length+1)});break;
  case 'towerParking':state.tower.parking=v;state.status='AP.Ready';break;
  case 'villaDetect':state.entrances=1;break;
+ case 'rotateAll':state.allAngle=+v;break;
+ case 'rotateBuilding':if(state.buildingEditor)state.buildingEditor.angle=+v.split('|')[1];break;
  case 'towerRule':{const [id,n]=v.split('|');const rule=state.tower.rules.find(x=>x.id===id);if(rule)rule.value=+n;break}
  default:if(v!==''&&Number.isFinite(Number(v)))state[k]=Number(v);else {$('feedback').textContent='더미 환경에서 생략한 게임 명령 · '+k;return}
  }publish()

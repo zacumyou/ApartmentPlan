@@ -100,8 +100,10 @@ internal sealed partial class ResidentialLayout {
    yield return (rect,p,direction,entranceLength,end);
   }
  }
- static Plan SlabFrame(IList<Point> boundary,Point gate,int degrees){
+ internal static Plan SlabFrame(IList<Point> boundary,Point gate,int degrees){
   var frame=SiteFrame.Create(boundary,gate);
+  degrees%=360;
+  if(degrees>180)degrees-=360;
   if(degrees==0)return frame;
   double angle=degrees*Math.PI/180;
   frame.Right=frame.Right*Math.Cos(angle)+frame.Forward*Math.Sin(angle);
@@ -109,7 +111,7 @@ internal sealed partial class ResidentialLayout {
   return frame;
  }
  internal static string CheckEntranceFootprints(IList<Point> boundary,IList<Point> gates,LayoutOptions o){
-  var frame=SlabFrame(boundary,gates[0],o.SlabAngle);var poly=boundary.Select(frame.Local).ToList();
+  var frame=SlabFrame(boundary,gates[0],o.SlabAngle+o.GridRotation);var poly=boundary.Select(frame.Local).ToList();
   var box=VillaGeometry.Bounds(poly);double cell=Math.Max(1,Math.Ceiling(Math.Max(box.W,box.D)/400));
   var accepted=new List<Parcel>();
   foreach(var gate in gates){

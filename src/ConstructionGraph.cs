@@ -10,21 +10,43 @@ public static class ConstructionGraph {
  // collect earlier indices; split parameters are sorted before edges are emitted.
  internal sealed class EdgeGrid {
   readonly Dictionary<(int,int),List<int>> cells=new Dictionary<(int,int),List<int>>();
-  static int Cell(double x)=>(int)Math.Floor(x/32);
-  public void Add(int index,ConstructionEdge edge,double pad){
-   for(int x=Cell(Math.Min(edge.A.X,edge.B.X)-pad);x<=Cell(Math.Max(edge.A.X,edge.B.X)+pad);x++)
-    for(int y=Cell(Math.Min(edge.A.Y,edge.B.Y)-pad);y<=Cell(Math.Max(edge.A.Y,edge.B.Y)+pad);y++){
-     if(!cells.TryGetValue((x,y),out var entries))cells[(x,y)]=entries=new List<int>();
-     entries.Add(index);
-    }
+  List<int> wide;
+  static int Cell(double x){
+   double k=Math.Floor(x/32);
+   return k>=int.MaxValue?int.MaxValue-1:k<=int.MinValue?int.MinValue:(int)k;
   }
-  public void Reset(){foreach(var bucket in cells.Values)bucket.Clear();}
-  public List<int> At(Point p)=>cells.TryGetValue((Cell(p.X),Cell(p.Y)),out var entries)?entries:null;
+  static bool Range(ConstructionEdge edge,double pad,out int x0,out int x1,out int y0,out int y1){
+   x0=Cell(Math.Min(edge.A.X,edge.B.X)-pad);x1=Cell(Math.Max(edge.A.X,edge.B.X)+pad);
+   y0=Cell(Math.Min(edge.A.Y,edge.B.Y)-pad);y1=Cell(Math.Max(edge.A.Y,edge.B.Y)+pad);
+   long w=(long)x1-x0+1,h=(long)y1-y0+1;
+   return w>0&&h>0&&w<=8192&&h<=8192&&w*h<=8192;
+  }
+  public void Add(int index,ConstructionEdge edge,double pad){
+   if(!Range(edge,pad,out int x0,out int x1,out int y0,out int y1)){
+    if(wide==null)wide=new List<int>();
+    wide.Add(index);return;
+   }
+   for(int x=x0;x<=x1;x++)for(int y=y0;y<=y1;y++){
+    if(!cells.TryGetValue((x,y),out var entries))cells[(x,y)]=entries=new List<int>();
+    entries.Add(index);
+   }
+  }
+  public void Reset(){foreach(var bucket in cells.Values)bucket.Clear();wide?.Clear();}
+  public List<int> At(Point p){
+   cells.TryGetValue((Cell(p.X),Cell(p.Y)),out var entries);
+   if(wide==null||wide.Count==0)return entries;
+   if(entries==null)return wide;
+   var result=new List<int>(entries);result.AddRange(wide);result.Sort();return result;
+  }
   public void Collect(ConstructionEdge edge,double pad,HashSet<int> result){
    result.Clear();
-   for(int x=Cell(Math.Min(edge.A.X,edge.B.X)-pad);x<=Cell(Math.Max(edge.A.X,edge.B.X)+pad);x++)
-    for(int y=Cell(Math.Min(edge.A.Y,edge.B.Y)-pad);y<=Cell(Math.Max(edge.A.Y,edge.B.Y)+pad);y++)
-     if(cells.TryGetValue((x,y),out var entries))foreach(int index in entries)result.Add(index);
+   if(wide!=null)result.UnionWith(wide);
+   if(!Range(edge,pad,out int x0,out int x1,out int y0,out int y1)){
+    foreach(var values in cells.Values)result.UnionWith(values);
+    return;
+   }
+   for(int x=x0;x<=x1;x++)for(int y=y0;y<=y1;y++)
+    if(cells.TryGetValue((x,y),out var entries))foreach(int index in entries)result.Add(index);
   }
  }
  internal static bool ParallelRibbons(Point a,Point b,double width,Point c,Point d,double otherWidth){
@@ -218,7 +240,14 @@ public static class ConstructionGraph {
     foreach(int j in near){
      var cross=roads[j];if(component[i]==component[j]||cross.Use!="aisle"||Math.Abs(SiteFrame.Dot(dir,VillaGeometry.Unit(cross.B-cross.A)))>.0001)continue;
      if(!ForwardJoin(incoming,end,cross,cross.Width/2+1.001,out var hit))continue;
-     if(Math.Min((hit-cross.A).Length,(hit-cross.B).Length)<.1)continue;
+     // When both raster runs stop one cell short, the projected hit
+     // can be the free tip itself. Reuse it exactly, never split off a zero edge.
+     double da=(hit-cross.A).Length,db=(hit-cross.B).Length;
+     if(Math.Min(da,db)<.1){
+      var tip=da<db?cross.A:cross.B;
+      if((hit-tip).Length>.00001||incident[RoundedNode(tip)].Count!=1)continue;
+      hit=tip;
+     }
      if(TryTrimTail(edges,roads,incident,plan,reserve,incoming,cross,start,end,dir,hit))return true;
     }
    }
@@ -257,8 +286,15 @@ public static class ConstructionGraph {
     if(!Layout.Contains(box,plan.Boundary.Select(plan.Local).ToList())||
        plan.Parcels.Any(p=>(p.Kind==0||p.Kind==2||p.Kind==3||p.Kind==4||p.Kind==5||p.Kind==6||p.Kind==7)&&Layout.Overlap(box,p)))continue;
    }
-   if(plan.Parcels.Any(lot=>lot.Access.HasValue&&
-      (VillaGeometry.Nearest(plan.World(lot.Access.Value),root,leaf)-plan.World(lot.Access.Value)).Length<=tail.Width/2+1))continue;
+   // The shared root remains on the through street. An access projecting
+   // behind that root never used the discarded tail. Apply the same metric
+   // tolerance in the planner's world frame and in the native row frame.
+   if(plan.Parcels.Any(lot=>{
+    if(!lot.Access.HasValue)return false;
+    var access=plan.World(lot.Access.Value);
+    if((VillaGeometry.Nearest(access,root,leaf)-access).Length>tail.Width/2+1+1e-7)return false;
+    return cross.Width<tail.Width||SiteFrame.Dot(access-root,dir)<=1e-7;
+   }))continue;
    var contacts=new[]{plan.Local(end),plan.Local(leaf),plan.Local(hit),plan.Local(root)};
    if(plan.Routes.Concat(plan.ConstructionRoutes).Any(r=>r.Use!="pedestrian"&&r.Curves?.Any(c=>
      contacts.Any(q=>c.NearBounds(q,.1)&&(c.At(c.Parameter(q))-q).Length<.1))==true))continue;
@@ -277,7 +313,9 @@ public static class ConstructionGraph {
     }
    }
    edges.Remove(tail);
-   edges.Add(new ConstructionEdge{A=hit,B=cross.B,Use=cross.Use,Width=cross.Width});cross.B=hit;
+   if((hit-cross.A).Length>=.1&&(hit-cross.B).Length>=.1){
+    edges.Add(new ConstructionEdge{A=hit,B=cross.B,Use=cross.Use,Width=cross.Width});cross.B=hit;
+   }
    if((end-incoming.A).Length<.001)incoming.A=hit;else incoming.B=hit;
    return true;
   }

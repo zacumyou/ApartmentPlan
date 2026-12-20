@@ -32,10 +32,11 @@ public partial class PlanSystem {
   DetectVillaConnections(edge);Revision++;
  }
  // Read native entities on the game thread; only immutable geometry reaches the worker.
- List<PlanRoute> CollectVillaExistingRoads(){
-  var result=new List<PlanRoute>();if(!Villa||!Layout.Valid(Boundary))return result;
+ List<PlanRoute> CollectVillaExistingRoads(List<PlanRoute> brushStreets=null){
+  var result=new List<PlanRoute>();if((!Villa&&brushStreets==null)||!Layout.Valid(Boundary))return result;
   // Query by the maximum supported road half-width. The catalog can lag runtime Road Builder updates.
-  var padding=50f+Mod.Options.VillaConnectionDistance;
+  double reach=Brush==null?Mod.Options.VillaConnectionDistance:BrushFrontage.Reach(Mod.Options.VillaConnectionDistance);
+  var padding=50f+(float)reach;
   var bounds=new Bounds2(new float2((float)Boundary.Min(p=>p.X)-padding,(float)Boundary.Min(p=>p.Y)-padding),new float2((float)Boundary.Max(p=>p.X)+padding,(float)Boundary.Max(p=>p.Y)+padding));
   using(var entities=new NativeList<Entity>(Allocator.Temp)){
    var tree=World.GetOrCreateSystemManaged<Game.Net.SearchSystem>().GetNetSearchTree(true,out var job);job.Complete();var query=new WalkRoadQuery{Bounds=bounds,Items=entities};tree.Iterate(ref query);
@@ -44,7 +45,7 @@ public partial class PlanSystem {
     if(!seen.Add(e)||!EntityManager.Exists(e)||EntityManager.HasComponent<Deleted>(e)||EntityManager.HasComponent<Temp>(e)||EntityManager.HasComponent<Owner>(e)||!EntityManager.HasComponent<Game.Net.Curve>(e)||!EntityManager.HasComponent<PrefabRef>(e))continue;
     var prefab=EntityManager.GetComponentData<PrefabRef>(e).m_Prefab;
     if(!EntityManager.HasComponent<RoadData>(prefab)||
-       !EntityManager.HasBuffer<Game.Buildings.ConnectedBuilding>(e)||
+       (brushStreets==null&&!EntityManager.HasBuffer<Game.Buildings.ConnectedBuilding>(e))||
        !EntityManager.HasBuffer<Game.Net.SubLane>(e))continue;
     bool car=false;
     foreach(var item in EntityManager.GetBuffer<Game.Net.SubLane>(e,true)){
@@ -71,21 +72,37 @@ public partial class PlanSystem {
     var points=VillaGeometry.Sample(c,2);bool nearby=false,grounded=true;
     for(int i=0;i<points.Count;i++){
      var q=points[i];
-     if(!Layout.Inside(q,Boundary)&&TowerGeometry.Distance(q,Boundary)>width/2+Mod.Options.VillaConnectionDistance)continue;
+     if(!Layout.Inside(q,Boundary)&&TowerGeometry.Distance(q,Boundary)>width/2+reach)continue;
      nearby=true;
      var xyz=MathUtils.Position(native,i/(float)(points.Count-1));var ground=Game.Simulation.TerrainUtils.SampleHeight(ref heights,xyz);
      if(Math.Abs(xyz.y-ground)>2){grounded=false;break;}
 
     }
-    if(grounded&&nearby)result.Add(new PlanRoute{Use="aisle",Width=width,Points=points,Curves=new List<PlanBezier>{c}});
+    if(grounded&&nearby){
+     var route=new PlanRoute{Use="aisle",Width=width,Points=points,Curves=new List<PlanBezier>{c}};
+     // Through roads can connect an entrance without providing lot frontage.
+     if(Brush!=null&&brushStreets!=null){
+      if(!BrushRoadNear(route))continue;
+      brushStreets.Add(route);
+     }
+     if(EntityManager.HasBuffer<Game.Buildings.ConnectedBuilding>(e))result.Add(route);
+    }
    }
   }
   Trace.Event("villa.existingRoads.snapshot","roads="+result.Count);return result;
+ }
+ bool BrushRoadNear(PlanRoute route){
+  foreach(var point in route.Points){
+   if(TowerGeometry.Distance(point,Boundary)>route.Width/2+BrushFrontage.Reach(Mod.Options.VillaConnectionDistance))continue;
+   if(BrushFrontage.Touches(Brush,point,route.Width,SiteFrame.Nearest(Boundary,point,out _),Mod.Options.VillaConnectionDistance))return true;
+  }
+  return false;
  }
  void DetectVillaConnections(Point? requested=null){
   entranceRedo.Clear();
   if(!Villa||!Layout.Valid(Boundary))return;
   if(!requested.HasValue)villaBoundaryDirty=false;
+  if(Brush!=null&&!requested.HasValue){FindBrushEntrances();return;}
   var previous=VillaConnections.ToArray();var offered=new List<VillaConnection>();
   if(!requested.HasValue){VillaConnections.Clear();VillaConnections.AddRange(previous.Where(c=>c.Manual&&TowerGeometry.Distance(c.Boundary,Boundary)<.1));}
   var bounds=new Bounds2(new float2((float)Boundary.Min(p=>p.X)-64,(float)Boundary.Min(p=>p.Y)-64),new float2((float)Boundary.Max(p=>p.X)+64,(float)Boundary.Max(p=>p.Y)+64));
@@ -99,7 +116,7 @@ public partial class PlanSystem {
     void Offer(float3 q,bool junction,List<Point> arms=null){
      var road=new Point(q.x,q.z);var edge=SiteFrame.Nearest(Boundary,road,out var inward);
      double distance=(edge-road).Length;
-     if(distance>choice.Width/2+Mod.Options.VillaConnectionDistance||Layout.Inside(road,Boundary)&&distance>choice.Width/2)return;
+     if(distance>choice.Width/2+(Brush==null?Mod.Options.VillaConnectionDistance:BrushFrontage.Reach(Mod.Options.VillaConnectionDistance))||Layout.Inside(road,Boundary)&&distance>choice.Width/2)return;
      var ground=new float3((float)edge.X,0,(float)edge.Y);ground.y=Game.Simulation.TerrainUtils.SampleHeight(ref heights,ground);if(Math.Abs(ground.y-q.y)>2)return;
      if(!Layout.Inside(edge+inward*4,Boundary))return;
      int side=Enumerable.Range(0,Boundary.Count).OrderBy(i=>(BoundarySnap.Nearest(edge,new SnapEdge(Boundary[i],Boundary[(i+1)%Boundary.Count],1))-edge).Length).First();
@@ -139,8 +156,9 @@ public partial class PlanSystem {
   VillaConnections.Sort((a,b)=>b.Junction.CompareTo(a.Junction));SyncVillaEntrances();
  }
  void LoadDefaultModeAssets(){
-   if(Villa){if(string.IsNullOrEmpty(Mod.Options.VillaSelectedAssetsJson)){foreach(var a in Assets.Where(VillaLayout.Candidate))Selected.Add(a.Id);}else foreach(var id in Newtonsoft.Json.JsonConvert.DeserializeObject<string[]>(Mod.Options.VillaSelectedAssetsJson)??new string[0])if(Assets.Any(a=>a.Id==id))Selected.Add(id);}
-   else foreach(var id in Newtonsoft.Json.JsonConvert.DeserializeObject<string[]>((Tower?Mod.Options.TowerSelectedAssetsJson:Mod.Options.SelectedAssetsJson))??new string[0])if(Assets.Any(a=>a.Id==id))Selected.Add(id);
+   if(Villa&&string.IsNullOrEmpty(Mod.Options.VillaSelectedAssetsJson)){
+    foreach(var a in Assets.Where(VillaLayout.Candidate))Selected.Add(a.Id);
+   }else foreach(var id in SelectionIds())if(AssetById(id)!=null)Selected.Add(id);
  }
  bool VillaCommand(string command,string value){
   if(command=="planMode"){

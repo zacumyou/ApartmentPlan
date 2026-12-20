@@ -138,7 +138,7 @@ public partial class ConstructionTool {
    m_ErrorQuery.CompleteDependency();
    Metrics["Buildings"]=buildings.Count;Metrics["ValidationCompleted"]=1;Metrics["NativeErrorEntities"]=m_ErrorQuery.CalculateEntityCount();
    Metrics["FailureFlags"]=(edges==0?512:0)|(errors>0||!m_ErrorQuery.IsEmptyIgnoreFilter?256:0);
-   Notice="AP.RoadStageHint";result.Valid=Metrics["FailureFlags"]==0;
+   Notice=draft.RotationWarnings>0?"AP.TurnedRoadStage":"AP.RoadStageHint";result.Valid=Metrics["FailureFlags"]==0;
    result.Detail="road preview edges="+edges+" models="+buildings.Count+" errors="+errors;
    yield break;
   }
@@ -162,6 +162,7 @@ public partial class ConstructionTool {
   var frontageIndex=new SpatialLookup<FrontageCandidate>(32);
   SetProgress(90);
   if(needIndex)foreach(var step in FrontageSnapshotSteps(frontageIndex,buildings,draft))yield return step;
+  int buildingIndex=0,advisory=0;
   int frontage=0,roadCandidates=0,nativeFrontageAccepted=0,attached=0,parkingLinks=0,aisleCandidates=0;
   int totalChecks=buildings.Count+appliedBays.Count,done=0;
   int start=needIndex?93:90;
@@ -169,12 +170,15 @@ public partial class ConstructionTool {
   foreach(var b in buildings){if(!PreviewBuilding(b)){Metrics["FailureFlags"]=16;result.Detail="Native preview changed during validation; reopen preview";yield break;}
    var road=EntityManager.GetComponentData<Game.Buildings.Building>(b).m_RoadEdge;
    if(road!=Entity.Null)frontage++;
-   bool nativeAccepted=villa&&HasNativeFrontage(road);
+   // Matched buildings are appended in expected order, independently of ECS query order.
+   bool turned=turnedBuildings.Contains(buildingIndex++);
+   bool nativeAccepted=(villa||turned)&&HasNativeFrontage(road);
    // A stale or pending-deletion reference is never a usable edge. Let the
    // filtered spatial index test a surviving replacement just as for Entity.Null.
    int tested=0,eligible=0,rejected=0,nearestCm=-1;
    bool geometric=!nativeAccepted&&HasFrontageCandidate(b,frontageIndex,out tested,out eligible,out rejected,out nearestCm);
    if(geometric||nativeAccepted){roadCandidates++;if(nativeAccepted)nativeFrontageAccepted++;}
+   else if(turned)advisory++;
    else if(Mod.Options.RequireBuildingRoad||draft?.Villa==true){Evidence(b,3,(road==Entity.Null?2:0)|(!HasNativeFrontage(road)?4:0),new Dictionary<string,int>{{"edges",tested},{"connected",eligible},{"ownerKind",rejected},{"coverageCm",nearestCm},{"marginCm",840}});WarningEntity(b,true);warningNotice="AP.Warning.Frontage";}
    SetProgress(ConstructionPhases.Range(start,99,++done,totalChecks));yield return 0;
   }
@@ -194,9 +198,11 @@ public partial class ConstructionTool {
   result.Detail="buildings="+buildings.Count+" road="+frontage+" roadCandidates="+roadCandidates+" nativeFrontageAccepted="+nativeFrontageAccepted+" bays="+appliedBays.Count+"/"+expectedBays.Count+" attached="+attached+" aisleCandidates="+aisleCandidates+" parkingLinks="+parkingLinks+" networkEdges="+edges+" "+pavement+" errors="+errors;
   Metrics["AttachedBays"]=attached;Metrics["Frontage"]=frontage;Metrics["ParkingLinks"]=parkingLinks;Metrics["NativeErrorEntities"]=m_ErrorQuery.CalculateEntityCount();Metrics["Trees"]=appliedTrees.Count;Metrics["Buildings"]=buildings.Count;Metrics["RoadCandidates"]=roadCandidates;Metrics["Bays"]=appliedBays.Count;Metrics["AisleCandidates"]=aisleCandidates;Metrics["Edges"]=edges;Metrics["Errors"]=errors;
   bool requireRoad=Mod.Options.RequireBuildingRoad||World.GetExistingSystemManaged<PlanSystem>()?.Draft?.Villa==true;
-   Notice=requireRoad&&roadCandidates!=buildings.Count?"AP.Native.FrontageNeeded":aisleCandidates!=expectedBays.Count?"AP.Native.ParkingNeeded":"AP.Native.ParkingPending";
-  Metrics["FailureFlags"]=(requireRoad&&roadCandidates!=buildings.Count?32:0)|(appliedBays.Count!=expectedBays.Count?64:0)|(attached!=expectedBays.Count||aisleCandidates!=expectedBays.Count?128:0)|(errors>0||!m_ErrorQuery.IsEmptyIgnoreFilter?256:0);
-  result.Valid=(expected.Count>0||Plans?.CompoundApplying==true&&(expectedBays.Count>0||edges>0))&&(!requireRoad||roadCandidates==buildings.Count)&&appliedBays.Count==expectedBays.Count&&attached==expectedBays.Count&&aisleCandidates==expectedBays.Count&&(Plans?.Draft?.ReferenceStreetsOnly()==true||Plans?.CompoundApplying==true&&roadCandidates==expected.Count||edges>0||villaStage>=2&&stagedRoads.Any(e=>Live(e)&&EntityManager.HasComponent<Game.Net.Edge>(e)))&&errors==0&&m_ErrorQuery.IsEmptyIgnoreFilter;
+  Metrics["TurnedRoadWarnings"]=advisory;
+  bool roadBlocked=requireRoad&&roadCandidates+advisory!=buildings.Count;
+  Notice=roadBlocked?"AP.Native.FrontageNeeded":aisleCandidates!=expectedBays.Count?"AP.Native.ParkingNeeded":advisory>0?"AP.TurnedRoadWarning":"AP.Native.ParkingPending";
+  Metrics["FailureFlags"]=(roadBlocked?32:0)|(appliedBays.Count!=expectedBays.Count?64:0)|(attached!=expectedBays.Count||aisleCandidates!=expectedBays.Count?128:0)|(errors>0||!m_ErrorQuery.IsEmptyIgnoreFilter?256:0);
+  result.Valid=(expected.Count>0||Plans?.CompoundApplying==true&&(expectedBays.Count>0||edges>0))&&!roadBlocked&&appliedBays.Count==expectedBays.Count&&attached==expectedBays.Count&&aisleCandidates==expectedBays.Count&&(Plans?.Draft?.ReferenceStreetsOnly()==true||Plans?.CompoundApplying==true&&roadCandidates==expected.Count||edges>0||villaStage>=2&&stagedRoads.Any(e=>Live(e)&&EntityManager.HasComponent<Game.Net.Edge>(e)))&&errors==0&&m_ErrorQuery.IsEmptyIgnoreFilter;
   if(!result.Valid&&Metrics["FailureFlags"]==0)Metrics["FailureFlags"]=512;
  }
  // Validation yields across frames. A Temp entity can survive conversion while

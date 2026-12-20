@@ -629,9 +629,7 @@
   "AP.Polygon": "Polygon",
   "AP.Brush": "Brush",
   "AP.BrushDiameter": "Brush width",
-  "AP.BrushShape": "Dis area no fit finish. Undo di last brush stroke or make di boundary simple.",
-
-
+  "AP.BrushShape": "We no fit join am as one area. Wetin you paint still dey.",
   "AP.FilterSize": "Plot size (cells)",
   "AP.FilterPack": "Pack",
   "AP.FilterSource": "Source",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "From game",
   "AP.LocalAsset": "Local",
   "AP.SlabAngle": "Layout angle",
-  "AP.CalculatePlan": "Calculate layout"
+  "AP.CalculatePlan": "Calculate layout",
+  "AP.rotateLayout": "Arrange roads and buildings again",
+  "AP.TurnedRoadWarning": "Some buildings wey you turn fit no connect to road.",
+  "AP.TurnedRoadStage": "Some buildings wey you turn fit no connect to road. Apply go build roads first. Buildings go follow when lanes ready.",
+  "AP.RotateAll": "Turn all di buildings",
+  "AP.RotateOne": "Turn building",
+  "AP.BrushSmall": "Di area never reach 100 m². Paint small more."
 }

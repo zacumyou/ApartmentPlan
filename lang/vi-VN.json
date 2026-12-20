@@ -629,9 +629,7 @@
   "AP.Polygon": "Đa giác",
   "AP.Brush": "Cọ",
   "AP.BrushDiameter": "Đường kính",
-  "AP.BrushShape": "Không thể xác nhận khu vực. Hãy hoàn tác nét cọ cuối hoặc đơn giản hóa đường biên.",
-
-
+  "AP.BrushShape": "Không thể tạo một khu vực liền mạch. Các nét vẽ vẫn được giữ lại.",
   "AP.FilterSize": "Kích thước lô (ô)",
   "AP.FilterPack": "Gói",
   "AP.FilterSource": "Nguồn",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Có sẵn",
   "AP.LocalAsset": "Cục bộ",
   "AP.SlabAngle": "Góc bố trí",
-  "AP.CalculatePlan": "Tính bố cục"
+  "AP.CalculatePlan": "Tính bố cục",
+  "AP.rotateLayout": "Bố trí lại đường và tòa nhà",
+  "AP.TurnedRoadWarning": "Một số tòa nhà đã xoay có thể không kết nối với đường.",
+  "AP.TurnedRoadStage": "Một số tòa nhà đã xoay có thể không kết nối với đường. Apply xây dựng đường bộ trước, sau đó xây dựng sau khi khởi tạo làn đường.",
+  "AP.RotateAll": "Xoay mọi tòa nhà",
+  "AP.RotateOne": "Xoay tòa nhà",
+  "AP.BrushSmall": "Khu vực nhỏ hơn 100 m². Hãy tô thêm một chút."
 }

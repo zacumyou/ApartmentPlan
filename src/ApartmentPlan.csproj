@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Configurations>Debug;Release</Configurations>
-    <Version>0.1.228</Version>
+    <Version>0.1.254</Version>
     <AssemblyName>ApartmentPlan</AssemblyName>
     <RootNamespace>ApartmentPlan</RootNamespace>
     <AssemblyTitle>APARTMENT PLAN</AssemblyTitle>
@@ -25,7 +25,7 @@
     <Reference Include="Newtonsoft.Json;System.Runtime.Serialization;System.Net.Http"><Private>false</Private></Reference>
     <Reference Include="Colossal.AssetPipeline"><Private>false</Private></Reference>
     <Reference Include="Unity.RenderPipelines.HighDefinition.Runtime;Unity.RenderPipelines.Core.Runtime"><Private>false</Private></Reference>
-    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.IO.AssetDatabase;Colossal.Collections;Colossal.Mathematics;Colossal.Localization;Colossal.UI;Colossal.UI.Binding;UnityEngine.CoreModule;UnityEngine.IMGUIModule;Unity.InputSystem;Unity.Collections;Unity.Entities;Unity.Mathematics">
+    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.IO.AssetDatabase;Colossal.Collections;Colossal.Mathematics;Colossal.Localization;Colossal.UI;Colossal.UI.Binding;UnityEngine.CoreModule;UnityEngine.IMGUIModule;Unity.InputSystem;Unity.Collections;Unity.Entities;Unity.Mathematics;Unity.Burst">
       <Private>false</Private>
     </Reference>
     <Reference Update="System;System.Core;System.Data"><Private>false</Private></Reference>

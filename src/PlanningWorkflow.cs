@@ -75,7 +75,7 @@ public partial class PlanSystem {
     if(carrySite||shareDrawing){
      Elevation=source.Elevation;
      Boundary.AddRange(source.Boundary);Zones.AddRange(source.Zones.Where(z=>z.Kind==5));
-     Mode=shareDrawing&&(origin.Stage=="brush"||origin.Stage=="fill"||origin.Stage=="boundary"||origin.Stage=="edit")?origin.Stage:"entrance";
+     Mode=shareDrawing&&origin.Brush!=null?"brush":shareDrawing&&(origin.Stage=="fill"||origin.Stage=="boundary"||origin.Stage=="edit")?origin.Stage:"entrance";
      if(shareDrawing){Brush=origin.Brush;boundaryRedo.AddRange(origin.BoundaryRedo);waitForSiteCalculation=true;}
      Status=Mode=="entrance"?"AP.PickEntrance":Mode=="edit"?"AP.EditBoundary":Mode=="brush"?"AP.Brush":"AP.Draw";
      if(Villa)DetectVillaConnections();
@@ -91,7 +91,10 @@ public partial class PlanSystem {
     if(!Layout.Valid(Boundary)){Status="AP.InvalidBoundary";return;}
     bool confirmBoundary=Mode=="boundary"||Mode=="fill"||Mode=="edit"&&(VillaConnections.Count==0||villaBoundaryDirty);
     Mode="entrance";Status="AP.PickEntrance";
-    if(confirmBoundary){if(Villa)DetectVillaConnections();if(Draft==null||waitForSiteCalculation)SiteChanged();}
+    if(confirmBoundary){
+     if(Villa)DetectVillaConnections();
+     if(Draft==null||waitForSiteCalculation)SiteChanged();
+    }
     Activate();
  }
  void ReviewLayout(){if(Mode=="entrance"&&CanReviewLayout)Mode="preview";}

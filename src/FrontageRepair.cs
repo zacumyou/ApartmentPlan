@@ -5,7 +5,7 @@ namespace ApartmentPlan {
 internal sealed partial class ResidentialLayout {
  // SAT against the entire flat-ended road ribbon, not its centre or a
  // conservative round cap that wrongly rejects a lot beside a junction.
- bool RibbonHits(Point a,Point b,double width,Parcel r){
+ static bool RibbonHits(Point a,Point b,double width,Parcel r){
   var d=b-a;double length=d.Length;if(length<.001)return false;d=d*(1/length);var n=new Point(-d.Y,d.X);
   var q=new Point(r.X+r.W/2,r.Y+r.D/2)-(a+b)*.5;double half=width/2-.01;
   return Math.Abs(q.X)<Math.Abs(d.X)*length/2+Math.Abs(n.X)*half+r.W/2-.001&&
@@ -28,20 +28,36 @@ internal sealed partial class ResidentialLayout {
  }
  static HashSet<ConstructionEdge> EntranceComponent(Plan p,List<ConstructionEdge> edges){
   var connected=new HashSet<ConstructionEdge>();if(edges.Count==0)return connected;
-  string Key(Point v)=>Math.Round(v.X*100)+","+Math.Round(v.Y*100);
-  var incident=new Dictionary<string,List<ConstructionEdge>>();foreach(var e in edges)foreach(var v in new[]{e.A,e.B}){string k=Key(v);if(!incident.TryGetValue(k,out var list))incident[k]=list=new List<ConstructionEdge>();list.Add(e);}
+  (long,long) Key(Point p)=>ConstructionGraph.RoundedNode(p);
+  var incident=new Dictionary<(long,long),List<ConstructionEdge>>();foreach(var e in edges)foreach(var v in new[]{e.A,e.B}){var k=Key(v);if(!incident.TryGetValue(k,out var list))incident[k]=list=new List<ConstructionEdge>();list.Add(e);}
   var root=edges.OrderBy(e=>Math.Min((e.A-p.Origin).Length,(e.B-p.Origin).Length)).First();var queue=new List<ConstructionEdge>{root};connected.Add(root);
   for(int i=0;i<queue.Count;i++)foreach(var v in new[]{queue[i].A,queue[i].B})foreach(var e in incident[Key(v)])if(connected.Add(e))queue.Add(e);
   return connected;
  }
- void RepairFrontageConnections(){
-  if(!o.ContinuousFrontage)return;
+ // Axis-aligned slab lots. Test the actual joined road, including new
+ // extensions that were not yet present when the court was placed.
+ internal static bool CrossesHousing(Plan p,List<ConstructionEdge> graph,List<Parcel> lots){
+  foreach(var e in graph){
+   if(e.Use=="pedestrian")continue;
+   var a=p.Local(e.A);var b=p.Local(e.B);double half=e.Width*.5;
+   double x0=Math.Min(a.X,b.X)-half,x1=Math.Max(a.X,b.X)+half;
+   double y0=Math.Min(a.Y,b.Y)-half,y1=Math.Max(a.Y,b.Y)+half;
+   foreach(var lot in lots)if(lot.Kind==0&&lot.X<x1&&lot.X+lot.W>x0&&lot.Y<y1&&lot.Y+lot.D>y0&&RibbonHits(a,b,e.Width,lot))return true;
+  }
+  return false;
+ }
+ bool frontageConflict;
+ bool RepairFrontageConnections(){
+  if(!o.ContinuousFrontage)return true;
   for(int pass=0;pass<32;pass++){
    o.Cancellation.ThrowIfCancellationRequested();var graph=ConstructionGraph.Build(plan,true,(a,b,w)=>{
     if(!ClearVehicleRibbon(a,b,w))return false;
     PaintVehicleRibbon(a,b,w);return true;
    }).Where(e=>e.Use!="pedestrian").ToList();var connected=EntranceComponent(plan,graph);
-   var isolated=graph.Where(e=>!connected.Contains(e)).ToArray();if(isolated.Length==0)return;
+   var isolated=graph.Where(e=>!connected.Contains(e)).ToArray();if(isolated.Length==0){
+    if(o.Variation==null&&!reserveSizes)frontageConflict=CrossesHousing(plan,graph,exact);
+    return true;
+   }
    // Correct the raster access endpoint itself when it almost meets a real
    // junction. This avoids inserting a 1–2 m road stub beside the junction.
    bool snapped=false;
@@ -77,8 +93,9 @@ internal sealed partial class ResidentialLayout {
     if(next.Count-EntranceComponent(plan,next).Count>=isolated.Length){plan.Routes.Remove(route);continue;}
     PaintVehicleRibbon(c.Item1,c.Item2,width);repaired=true;break;
    }
-   if(!repaired)return; // Keep the normal preflight rejection; never hide it.
+   if(!repaired)return false;
   }
+  return false;
  }
 }
 }

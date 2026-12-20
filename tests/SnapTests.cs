@@ -5,6 +5,11 @@ static class SnapTests {
  static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS snap "+name);}
  static bool Near(Point p,double x,double y)=>(p-new Point(x,y)).Length<.001;
  public static void Run(){
+  foreach(float pixel in new[]{.02f,.2f,.75f,3f,8f}){
+   float diameter=BoundarySnap.RenderSize(2.4f,pixel,8,16)/pixel;
+   float width=BoundarySnap.RenderSize(.35f,pixel,1.5f,4)/pixel;
+   Check(diameter>=7.99f&&diameter<=16.01f&&width>=1.49f&&width<=4.01f,"screen limits "+pixel);
+  }
   var empty=new List<Point>();var road=new[]{new SnapEdge(new Point(0,0),new Point(100,0),1)};
   var first=BoundarySnap.Solve(new Point(33,3),empty,road,new Point(1,0),8,12,true,true);Check(Near(first.Position,33,0)&&first.Kind==1,"first point on road edge");
   var pts=new[]{new Point(0,0),new Point(40,0),new Point(40,40)};

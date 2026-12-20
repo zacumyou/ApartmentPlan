@@ -629,9 +629,7 @@
   "AP.Polygon": "多邊形",
   "AP.Brush": "筆刷",
   "AP.BrushDiameter": "直徑",
-  "AP.BrushShape": "無法確認區域。請復原最後一筆或簡化邊界。",
-
-
+  "AP.BrushShape": "無法合併為一個區域。已保留塗畫的部分。",
   "AP.FilterSize": "占地大小（格）",
   "AP.FilterPack": "資產包",
   "AP.FilterSource": "來源",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "遊戲內建",
   "AP.LocalAsset": "本機",
   "AP.SlabAngle": "社區配置角度",
-  "AP.CalculatePlan": "計算配置"
+  "AP.CalculatePlan": "計算配置",
+  "AP.rotateLayout": "重新配置道路和建築",
+  "AP.TurnedRoadWarning": "部分旋轉後的建築可能無法連接道路。",
+  "AP.TurnedRoadStage": "部分旋轉後的建築可能無法連接道路。 施工前是道路,後是行徑初始化後的建築物.",
+  "AP.RotateAll": "旋轉全部建築",
+  "AP.RotateOne": "旋轉所選建築",
+  "AP.BrushSmall": "區域未滿 100 平方公尺，請再塗一些。"
 }

@@ -629,9 +629,7 @@
   "AP.Polygon": "Poligon",
   "AP.Brush": "Kuas",
   "AP.BrushDiameter": "Diameter",
-  "AP.BrushShape": "Area tidak dapat diselesaikan. Urungkan sapuan terakhir atau sederhanakan batasnya.",
-
-
+  "AP.BrushShape": "Tidak dapat membentuk satu area. Sapuan kuas tetap ada.",
   "AP.FilterSize": "Luas kavling (petak)",
   "AP.FilterPack": "Paket",
   "AP.FilterSource": "Sumber",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Bawaan gim",
   "AP.LocalAsset": "Lokal",
   "AP.SlabAngle": "Sudut tata letak",
-  "AP.CalculatePlan": "Hitung tata letak"
+  "AP.CalculatePlan": "Hitung tata letak",
+  "AP.rotateLayout": "Tata ulang jalan dan bangunan",
+  "AP.TurnedRoadWarning": "Sebagian bangunan yang diputar mungkin tidak memiliki akses jalan.",
+  "AP.TurnedRoadStage": "Sebagian bangunan yang diputar mungkin tidak memiliki akses jalan. Aplikasi membangun jalan pertama, kemudian bangunan setelah jalur inisialisasi.",
+  "AP.RotateAll": "Putar semua bangunan",
+  "AP.RotateOne": "Putar bangunan",
+  "AP.BrushSmall": "Luas area kurang dari 100 m². Sapukan kuas sedikit lagi."
 }

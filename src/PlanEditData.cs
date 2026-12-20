@@ -33,15 +33,28 @@ internal static class PlanNumbers {
  }
 }
 public sealed class PlanEditData {
- internal static bool Readable(PlanEditData d){
-  bool Routes(List<PlanRoute> routes)=>routes!=null&&routes.All(r=>r?.Points!=null&&r.Curves!=null&&!r.Curves.Contains(null));
-  bool Usable(Plan p)=>p?.Parcels!=null&&!p.Parcels.Contains(null)&&p.Boundary!=null&&Routes(p.Routes)&&Routes(p.ConstructionRoutes);
-  bool ValidEdit(PlanEditData item)=>item?.Version==1&&item.Boundary!=null&&Layout.Valid(item.Boundary)&&item.Entrances!=null&&Usable(item.Draft)&&
-   (item.Ramps==null||!item.Ramps.Contains(null))&&(item.Roads==null||item.Roads.All(r=>r?.Points!=null))&&
-   (item.VillaConnections==null||item.VillaConnections.All(c=>c?.Arms!=null))&&
-   (item.Zones==null||item.Zones.All(z=>z?.Points!=null))&&(item.AppliedPlans==null||item.AppliedPlans.All(Usable));
-  return ValidEdit(d)&&(d.Pending==null||ValidEdit(d.Pending));
- }
+ // Check only the materialized record. Listing and picking still read just the header.
+ static bool Finite(double v)=>!double.IsNaN(v)&&!double.IsInfinity(v);
+ static bool Coordinate(Point p)=>Finite(p.X)&&Finite(p.Y);
+ static bool Optional(Point? p)=>!p.HasValue||Coordinate(p.Value);
+ static bool Points(List<Point> p)=>p!=null&&p.TrueForAll(Coordinate);
+ static bool Lot(Parcel p)=>p!=null&&Finite(p.X)&&Finite(p.Y)&&Finite(p.W)&&Finite(p.D)&&
+  Optional(p.PlacementForward)&&Optional(p.Access)&&Optional(p.RotationShift)&&
+  (p.PlacementOutline==null||p.PlacementOutline.Length>=3&&Array.TrueForAll(p.PlacementOutline,Coordinate));
+ static bool Route(PlanRoute r)=>r!=null&&Finite(r.Width)&&Points(r.Points)&&r.Curves!=null&&
+  r.Curves.TrueForAll(c=>c!=null&&Coordinate(c.A)&&Coordinate(c.B)&&Coordinate(c.C)&&Coordinate(c.D))&&
+  r.CornerRadii!=null&&r.CornerRadii.TrueForAll(Finite);
+ static bool Usable(Plan p)=>p!=null&&Points(p.Boundary)&&Coordinate(p.Origin)&&Coordinate(p.Forward)&&Coordinate(p.Right)&&
+  Finite(p.Area)&&Finite(p.Far)&&p.Shortfall!=null&&p.Shortfall.Length>0&&Array.TrueForAll(p.Shortfall,Finite)&&
+  p.Parcels!=null&&p.Parcels.TrueForAll(Lot)&&p.Routes!=null&&p.Routes.TrueForAll(Route)&&
+  p.ConstructionRoutes!=null&&p.ConstructionRoutes.TrueForAll(Route)&&
+  p.TowerGrassOutlines!=null&&p.TowerGrassOutlines.TrueForAll(Points)&&p.TowerEntryOutlines!=null&&p.TowerEntryOutlines.TrueForAll(Points);
+ static bool ValidEdit(PlanEditData item)=>item?.Version==1&&Finite(item.Elevation)&&item.Boundary!=null&&Layout.Valid(item.Boundary)&&
+  Points(item.Entrances)&&Usable(item.Draft)&&(item.Ramps==null||item.Ramps.TrueForAll(Lot))&&
+  (item.Roads==null||item.Roads.TrueForAll(r=>Points(r?.Points)))&&
+  (item.VillaConnections==null||item.VillaConnections.TrueForAll(c=>c!=null&&Coordinate(c.Boundary)&&Coordinate(c.Road)&&Coordinate(c.Tangent)&&Points(c.Arms)))&&
+  (item.Zones==null||item.Zones.TrueForAll(z=>Points(z?.Points)))&&(item.AppliedPlans==null||item.AppliedPlans.TrueForAll(Usable));
+ internal static bool Readable(PlanEditData d)=>ValidEdit(d)&&(d.Pending==null||ValidEdit(d.Pending));
  public PlanEditData Pending;public List<Plan> AppliedPlans;
  public string Name;
  public List<VillaConnection> VillaConnections=new List<VillaConnection>();public int EditingNumber=-1;
@@ -84,15 +97,27 @@ public static class PlanArchive {
  public static int[] Encode(PlanEditData data,byte[] json){
   CheckSize(json.Length);return EncodeCompound(data,json);
  }
+ // Direct checkpoints stream into gzip. The byte[] path preserves original
+ // legacy bytes during migration, including fields unknown to this build.
+ public static int[] EncodeCompound(PlanEditData data)=>EncodeCompound(data,null);
+ static int PayloadSize(byte[] packed){
+  int k=packed.Length-4;
+  if(k<14)throw new System.IO.InvalidDataException();
+  return packed[k]|packed[k+1]<<8|packed[k+2]<<16|packed[k+3]<<24;
+ }
  public static int[] EncodeCompound(PlanEditData data,byte[] json){
   var header=Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(PlanEditSummary.From(data),PlanEditCodec.Settings));
   byte[] compressed;
   using(var output=new System.IO.MemoryStream()){
-   using(var stream=new System.IO.Compression.GZipStream(output,System.IO.Compression.CompressionMode.Compress,true))stream.Write(json,0,json.Length);
+   using(var stream=new System.IO.Compression.GZipStream(output,System.IO.Compression.CompressionMode.Compress,true)){
+    if(json==null)PlanEditCodec.Write(stream,data);else stream.Write(json,0,json.Length);
+   }
    compressed=output.ToArray();
   }
+  int length=json?.Length??PayloadSize(compressed);
+  if(length<=0)throw new System.IO.InvalidDataException();
   var words=new int[4+Words(header.Length)+Words(compressed.Length)];
-  words[0]=json.Length>Limit||header.Length>Limit||compressed.Length>Limit+4096?CompoundTag:Tag;words[1]=header.Length;words[2]=compressed.Length;words[3]=json.Length;
+  words[0]=length>Limit||header.Length>Limit||compressed.Length>Limit+4096?CompoundTag:Tag;words[1]=header.Length;words[2]=compressed.Length;words[3]=length;
   Pack(words,4,header);Pack(words,4+Words(header.Length),compressed);return words;
  }
  static void Validate(Func<int,int> word,int count){
@@ -106,7 +131,10 @@ public static class PlanArchive {
  }
  public static PlanEditData Read(Func<int,int> word,int count){
   Validate(word,count);int expected=word(3);
-  using(var input=new System.IO.MemoryStream(Unpack(word,4+Words(word(1)),word(2))))
+  // Some runtimes return the full output even if the gzip trailer is truncated.
+  var packed=Unpack(word,4+Words(word(1)),word(2));
+  if(PayloadSize(packed)!=expected)throw new System.IO.InvalidDataException();
+  using(var input=new System.IO.MemoryStream(packed))
   using(var stream=new System.IO.Compression.GZipStream(input,System.IO.Compression.CompressionMode.Decompress)){
    // Grow from actual output for large city records. An invalid length in a save
    // must never allocate that many bytes before the gzip data is checked.
@@ -136,8 +164,26 @@ public static class PlanEditCodec {
    key=="VillaAisleNetwork"||key=="VillaMainNetwork"||key=="MainNetwork"||key=="AisleNetwork"||key=="WalkNetwork");
  }
  public static readonly JsonSerializerSettings Settings=new JsonSerializerSettings{ContractResolver=new PlanFieldContract(),MaxDepth=64};
- public static byte[] Encode(PlanEditData data)=>Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(data,Settings));
+ static readonly Encoding Utf8=new UTF8Encoding(false,true);
+ internal static void Write(System.IO.Stream stream,PlanEditData data){
+  using(var writer=new System.IO.StreamWriter(stream,Utf8,4096,true))
+  using(var json=new JsonTextWriter(writer))JsonSerializer.CreateDefault(Settings).Serialize(json,data);
+ }
+ public static byte[] Encode(PlanEditData data){
+  using(var bytes=new System.IO.MemoryStream()){
+   Write(bytes,data);
+   return bytes.ToArray();
+  }
+ }
  public static PlanEditData Decode(byte[] bytes)=>Decode(bytes,bytes.Length);
- public static PlanEditData Decode(byte[] bytes,int length)=>JsonConvert.DeserializeObject<PlanEditData>(Encoding.UTF8.GetString(bytes,0,length),Settings);
+ public static PlanEditData Decode(byte[] bytes,int length){
+  using(var input=new System.IO.MemoryStream(bytes,0,length,false))
+  using(var reader=new System.IO.StreamReader(input,Utf8,false,4096))
+  using(var json=new JsonTextReader(reader)){
+   var serializer=JsonSerializer.CreateDefault(Settings);
+   serializer.CheckAdditionalContent=true;
+   return serializer.Deserialize<PlanEditData>(json);
+  }
+ }
 }
 }

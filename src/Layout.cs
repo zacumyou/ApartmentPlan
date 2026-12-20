@@ -23,6 +23,21 @@ public sealed class Asset {
  public string Id,Name,Icon,NameKey; public double Width,Depth,Height,Footprint; public int Homes;
 }
 public static class BuildingPlacement {
+ // Rotate about the original pivot. W and D describe the slot, not an expanding AABB.
+ public static void Rotate(Parcel lot,Asset asset,int delta){
+  if(delta%360==0)return;
+  double angle=delta%360*Math.PI/180,cos=Math.Cos(angle),sin=Math.Sin(angle);
+  Point Spin(Point v)=>new Point(v.X*cos-v.Y*sin,v.Y*cos+v.X*sin);
+  var center=new Point(lot.X+lot.W*.5,lot.Y+lot.D*.5);
+  var direction=Spin(Forward(lot,asset));
+  lot.PlacementForward=direction;
+  // Preserve reduced outlines used by dense villa layouts.
+  if(lot.PlacementOutline?.Length==4){
+   var q=lot.PlacementOutline;
+   for(int i=0;i<4;i++)q[i]=center+Spin(q[i]-center);
+  }else lot.PlacementOutline=VillaGeometry.Box(center,direction,asset.Width,asset.Depth);
+  if(lot.CompactBounds!=null)lot.CompactBounds=VillaGeometry.BoxBounds(lot.PlacementOutline);
+ }
  // Keep the plan's access targets and native ObjectDefinition rotation identical.
  public static Point Forward(Parcel parcel,Asset asset){
   if(parcel.PlacementForward.HasValue)return parcel.PlacementForward.Value;
@@ -42,6 +57,9 @@ public static class BuildingPlacement {
  }
 }
 public sealed class Parcel {
+ [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)] public int ManualRotation;
+ [Newtonsoft.Json.JsonProperty(NullValueHandling=Newtonsoft.Json.NullValueHandling.Ignore)] public Point? RotationShift;
+ public bool Hit(Point local)=>PlacementOutline?.Length>=3?Layout.Inside(local,PlacementOutline):local.X>=X&&local.X<=X+W&&local.Y>=Y&&local.Y<=Y+D;
  public Parcel ReplacementBounds;
  public Point? PlacementForward;public Parcel CompactBounds;public Point[] PlacementOutline;
  public bool InvisibleRoad;public int ParkingEntrySide;public Parcel Frontage;public int ClusterId=-1;public Point? Access;public bool AccessEstimated=true;
@@ -53,7 +71,9 @@ public static class ReplacementRules {
  public static Point Turn(Point f,int direction)=>Math.Abs(direction)==2?new Point(-f.X,-f.Y):direction>0?new Point(f.Y,-f.X):new Point(-f.Y,f.X);
  public static Parcel Forced(Parcel old,Asset asset,Point forward){
   bool sideways=Math.Abs(forward.X)>Math.Abs(forward.Y);double w=sideways?asset.Depth:asset.Width,d=sideways?asset.Width:asset.Depth;
-  return new Parcel{Kind=0,X=old.X+(old.W-w)/2,Y=old.Y+(old.D-d)/2,W=w,D=d,AssetId=asset.Id,Homes=asset.Homes,Frontage=old.Frontage,Access=old.Access,PlacementForward=forward};
+  return new Parcel{Kind=0,X=old.X+(old.W-w)/2,Y=old.Y+(old.D-d)/2,W=w,D=d,AssetId=asset.Id,Homes=asset.Homes,Frontage=old.Frontage,Access=old.Access,PlacementForward=forward,
+   ManualRotation=old.ManualRotation,RotationShift=old.RotationShift,
+   PlacementOutline=VillaGeometry.Box(new Point(old.X+old.W/2,old.Y+old.D/2),forward,asset.Width,asset.Depth)};
  }
  // Keep the estimated frontage edge and its centre fixed when a lot shrinks.
  public static void KeepFront(Parcel old,Parcel next){
@@ -70,6 +90,7 @@ public static class AssetChoice {
  public static List<Asset> Shuffle(IList<Asset> source,Random random){var copy=new List<Asset>(source);for(int i=copy.Count-1;i>0;i--){int j=random.Next(i+1);var a=copy[i];copy[i]=copy[j];copy[j]=a;}return copy;}
 }
 public sealed class LayoutOptions {
+ public int GridRotation;
  public TowerRules TowerRules=new TowerRules();public double TowerTurnWidth=4;
  public bool Tower,TowerFacility,TowerEntrancePaving=true;public int TowerTurnStyle=2;public bool TowerWithoutParking;public Asset TowerParking;public string TowerSurface="Tiles Surface 01",TowerEntranceSurface="Pavement Surface 01";
  public bool Villa,VillaMesh=true,VillaFollowBoundary=true,VillaCentralRoad=true;
@@ -78,6 +99,11 @@ public sealed class LayoutOptions {
  public int VillaRows=2,VillaMaxBuildings=500;
  public List<VillaConnection> VillaConnections=new List<VillaConnection>();
  internal LayoutVariation Variation;
+ internal LayoutOptions RetryOrder(Plan prior,int sequence){
+  var retry=(LayoutOptions)MemberwiseClone();
+  retry.Variation=new LayoutVariation(prior,sequence);
+  return retry;
+ }
  internal PlanningObservation Observation {get;set;}
  internal LayoutFunctionTiming FunctionTiming {get;set;}
  internal Action<string,long> Timing {get;set;}
@@ -108,6 +134,9 @@ public sealed class LayoutOptions {
  public int MaxParcels=PlanLimits.Parcels;
 }
 public sealed class Plan {
+ [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)] public int AllRotation;
+ [Newtonsoft.Json.JsonProperty(DefaultValueHandling=Newtonsoft.Json.DefaultValueHandling.Ignore)] public int GridRotation;
+ [Newtonsoft.Json.JsonIgnore] internal int RotationWarnings=0;
  [Newtonsoft.Json.JsonIgnore] internal LayoutVariation.Centres PreviousCentres;
  [Newtonsoft.Json.JsonIgnore] internal Dictionary<string,int> Planning;
  public List<ConstructionCourse> AdditionCourses;
@@ -160,7 +189,7 @@ public static class Layout {
  }
  public static double SignedArea(IList<Point> p){double a=0;for(int i=0;i<p.Count;i++)a+=Cross(p[i],p[(i+1)%p.Count]);return a*.5;}
  static bool On(Point p,Point a,Point b)=>Math.Abs(Cross(b-a,p-a))<E&&p.X>=Math.Min(a.X,b.X)-E&&p.X<=Math.Max(a.X,b.X)+E&&p.Y>=Math.Min(a.Y,b.Y)-E&&p.Y<=Math.Max(a.Y,b.Y)+E;
- static bool Intersects(Point a,Point b,Point c,Point d){double x=Cross(b-a,c-a),y=Cross(b-a,d-a),z=Cross(d-c,a-c),w=Cross(d-c,b-c);return x*y<0&&z*w<0||On(c,a,b)||On(d,a,b)||On(a,c,d)||On(b,c,d);}
+ internal static bool Intersects(Point a,Point b,Point c,Point d){double x=Cross(b-a,c-a),y=Cross(b-a,d-a),z=Cross(d-c,a-c),w=Cross(d-c,b-c);return x*y<0&&z*w<0||On(c,a,b)||On(d,a,b)||On(a,c,d)||On(b,c,d);}
  public static bool CanAppend(IList<Point> p,Point next){if(double.IsNaN(next.X)||double.IsNaN(next.Y)||double.IsInfinity(next.X)||double.IsInfinity(next.Y)||p.Count>=128)return false;if(p.Count==0)return true;var last=p[p.Count-1];if((last-next).Length<1)return false;
   if(p.Count>=2){
    var previous=p[p.Count-2];
@@ -186,7 +215,7 @@ public static class Layout {
  }
  public static Plan Generate(IList<Point> boundary,IList<Point> entrances,IList<Asset> assets,LayoutOptions o,IList<Parcel> ramps,IList<ManualZone> zones,IList<ManualRoad> roads=null){
   var observation=new PlanningObservation(o,boundary.Count,entrances.Count,assets,zones?.Count??0,roads?.Count??0);o.Observation=observation;
-  try{var p=o.Tower?TowerLayout.Generate(boundary,entrances,assets,o,zones):o.Villa?VillaLayout.Generate(boundary,entrances,assets,o,zones):ResidentialLayout.Generate(boundary,entrances,assets,o,ramps,zones,roads);observation.Result(p);p.Planning=observation.Finish(1);return p;}
+  try{var p=o.Tower?TowerLayout.Generate(boundary,entrances,assets,o,zones):o.Villa?VillaLayout.Generate(boundary,entrances,assets,o,zones):ResidentialLayout.Generate(boundary,entrances,assets,o,ramps,zones,roads);p.GridRotation=o.GridRotation;observation.Result(p);p.Planning=observation.Finish(1);return p;}
   catch(Exception e){e.Data["planning"]=observation.Finish(e is OperationCanceledException?3:2);throw;}
   finally{o.Observation=null;}
  }

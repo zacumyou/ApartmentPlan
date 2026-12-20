@@ -393,13 +393,32 @@ internal sealed partial class ResidentialLayout {
  bool reserveSizes;
  static Plan GenerateCandidate(IList<Point> boundary,IList<Point> entrances,IList<Asset> assets,LayoutOptions o,IList<Parcel> ramps,IList<ManualZone> zones,IList<ManualRoad> roads,bool reserveSizes){
   if(!Layout.Valid(boundary)||entrances==null||entrances.Count==0||entrances.Count>16)throw new ArgumentException("Boundary");
-  var p=SlabFrame(boundary,entrances[0],o.SlabAngle);var timer=System.Diagnostics.Stopwatch.StartNew();var solver=new ResidentialLayout(p,o,assets,zones){reserveSizes=reserveSizes};
+  var p=SlabFrame(boundary,entrances[0],o.SlabAngle+o.GridRotation);var timer=System.Diagnostics.Stopwatch.StartNew();var solver=new ResidentialLayout(p,o,assets,zones){reserveSizes=reserveSizes};
   void Stage(string name){o.Cancellation.ThrowIfCancellationRequested();p.LayoutTimings[name]=timer.ElapsedMilliseconds;o.Timing?.Invoke(name,timer.ElapsedMilliseconds);timer.Restart();}
   Stage("grid");
   if(ramps!=null)foreach(var r in ramps){if(!solver.SiteContains(r)||!solver.Free(r))throw new ArgumentException("RampFit");solver.Paint(r,Fixed);solver.exact.Add(r);}
   for(int i=1;i<entrances.Count;i++)solver.EntranceParcel(entrances[i]);
-  solver.MainRoads();Stage("mainSkeleton");solver.AddManualRoads(roads);Stage("manualRoads");solver.ProtectMainRoad();Stage("mainRoad");solver.ParkingCourtHousing();Stage("housing");if(o.GenerateSurfaceParking)solver.AddParkingAisles();Stage("parkingAisles");if(o.GenerateSurfaceParking)solver.SharedFrontageParking();Stage("sharedParking");if(o.GenerateSurfaceParking)solver.JoinParkingGaps();Stage("parkingGaps");if(o.GenerateSurfaceParking)solver.CloseParkingLoops();Stage("parkingLoops");solver.RepairFrontageConnections();Stage("frontageRepair");solver.PreferWideAccess();Stage("wideAccess");if(o.GenerateSurfaceParking)solver.ReclaimWideParking();Stage("reclaimParking");if(o.GenerateSurfaceParking)solver.FillPavedParkingCourts();Stage("pavedParking");if(o.GenerateSurfaceParking)solver.FillOpenSpaceParking();Stage("openParking");Stage("parking");if(o.PedestrianNetwork){solver.OpenSpaceWalks();Stage("openWalks");solver.ConnectWalks();Stage("walkConnections");solver.RoundWalkCorners();Stage("walkCorners");}Stage("walks");solver.Finish();Stage("geometryFinish");ParkingTraffic.Validate(p,o);Stage("finish");
-  p.Diagnostics="entrances="+entrances.Count+" routes="+p.Routes.Count+" unreachable="+p.UnreachableAccess.Count+" parkingAccessFailures="+p.ParkingAccessFailures;return p;
+  solver.MainRoads();Stage("mainSkeleton");solver.AddManualRoads(roads);Stage("manualRoads");solver.ProtectMainRoad();Stage("mainRoad");solver.ParkingCourtHousing();Stage("housing");if(o.GenerateSurfaceParking)solver.AddParkingAisles();Stage("parkingAisles");if(o.GenerateSurfaceParking)solver.SharedFrontageParking();Stage("sharedParking");if(o.GenerateSurfaceParking)solver.JoinParkingGaps();Stage("parkingGaps");if(o.GenerateSurfaceParking)solver.CloseParkingLoops();Stage("parkingLoops");bool connected=solver.RepairFrontageConnections();Stage("frontageRepair");solver.PreferWideAccess();Stage("wideAccess");if(o.GenerateSurfaceParking)solver.ReclaimWideParking();Stage("reclaimParking");if(o.GenerateSurfaceParking)solver.FillPavedParkingCourts();Stage("pavedParking");if(o.GenerateSurfaceParking)solver.FillOpenSpaceParking();Stage("openParking");Stage("parking");if(o.PedestrianNetwork){solver.OpenSpaceWalks();Stage("openWalks");solver.ConnectWalks();Stage("walkConnections");solver.RoundWalkCorners();Stage("walkCorners");}Stage("walks");solver.Finish();Stage("geometryFinish");ParkingTraffic.Validate(p,o);Stage("finish");
+  p.Diagnostics="entrances="+entrances.Count+" routes="+p.Routes.Count+" unreachable="+p.UnreachableAccess.Count+" parkingAccessFailures="+p.ParkingAccessFailures;
+  // Test other court orders only when the original joins clip a lot
+  // or leave homes stranded. Reuse the final graph for both acceptance tests.
+  if(o.Variation==null&&!reserveSizes&&(solver.frontageConflict||
+     !connected&&FrontageNetwork.Missing(p,assets,o.ParkingAisle,o.ParkingPavingMargin)>0)){
+   int priorCount=p.Parcels.Count(l=>l.Kind==0);
+   for(int k=0;k<2;k++){
+    o.Cancellation.ThrowIfCancellationRequested();
+    try{
+     var options=o.RetryOrder(p,solver.frontageConflict?1-k:k);
+     var retry=GenerateCandidate(boundary,entrances,assets,options,ramps,zones,roads,false);
+     if(retry.ParkingAccessFailures>p.ParkingAccessFailures||retry.RequiredAccessFailures>p.RequiredAccessFailures||
+        retry.Parcels.Count(l=>l.Kind==0)<Math.Max(1,priorCount))continue;
+     var graph=ConstructionGraph.Create(retry);
+     if(!CrossesHousing(retry,graph,retry.Parcels)&&
+        FrontageNetwork.Missing(retry,assets,o.ParkingAisle,o.ParkingPavingMargin,preparedGraph:graph)==0)return retry;
+    }catch(ArgumentException){ /* The original candidate retains its diagnostics. */ }
+   }
+  }
+  return p;
  }
 }
 }

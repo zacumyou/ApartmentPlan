@@ -49,7 +49,7 @@ public static class VillaLayout {
   const double frontageSetback=0;
   var gates=o.VillaConnections.Where(c=>!c.Disabled).ToList();
   var origin=gates.Count>0?gates[0].Boundary:entries.Count>0?entries[0]:boundary[0];
-  var p=SiteFrame.Create(boundary,origin);p.Villa=true;p.VillaRoadOverlap=o.VillaRoadOverlap;
+  var p=ResidentialLayout.SlabFrame(boundary,origin,o.GridRotation);p.Villa=true;p.VillaRoadOverlap=o.VillaRoadOverlap;
   var poly=boundary.Select(p.Local).ToList();double x0=poly.Min(q=>q.X),x1=poly.Max(q=>q.X),y0=poly.Min(q=>q.Y),y1=poly.Max(q=>q.Y);
   if(p.Area>1000000)throw new PlanLimitException("AP.LimitSiteArea",p.Area,1000000);
   if(Math.Max(x1-x0,y1-y0)>2048)throw new PlanLimitException("AP.LimitSiteExtent",Math.Max(x1-x0,y1-y0),2048);
@@ -118,7 +118,7 @@ public static class VillaLayout {
    }
    return false;
   }
-  bool followBoundary=o.VillaFollowBoundary&&!sides.Any(DoublesBack);
+  bool followBoundary=o.GridRotation==0&&o.VillaFollowBoundary&&!sides.Any(DoublesBack);
   if(followBoundary){foreach(var c in VillaGeometry.BoundaryGrid(poly,lotDepth+aisle/2+margin+frontageSetback,2*lotDepth+aisle+2*frontageSetback,selected.Max(a=>Span(a.Width,a.GeometryWidth,o)),Math.Max(depth,(lotDepth+depth)/2),aisle,frontageSetback,Corridor)){
    var pts=VillaGeometry.Sample(c);if(pts.Skip(1).Where((q,i)=>!Corridor(pts[i],q,aisle)).Any())continue;
    contour.Add(c);routes.Add(new PlanRoute{Use="aisle",Width=aisle,Points=pts});

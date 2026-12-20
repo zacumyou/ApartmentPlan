@@ -45,7 +45,7 @@ public partial class PlanSystem {
   var pending=PlanEditCodec.Decode(CaptureEdit());pending.NativeCommitted=false;pending.Name=edit.Name;edit.Pending=pending;
   WriteCompoundEdit(stored,edit);if(notify)Status="AP.CompoundPendingSaved";Revision++;return true;
  }
- void WriteCompoundEdit(StoredPlan stored,PlanEditData edit){var bytes=PlanEditCodec.Encode(edit);WriteArchive(stored.Entity,PlanArchive.EncodeCompound(edit,bytes));stored.Edit=edit;RebuildPickIndex();}
+ void WriteCompoundEdit(StoredPlan stored,PlanEditData edit){WriteArchive(stored.Entity,PlanArchive.EncodeCompound(edit));stored.Edit=edit;RebuildPickIndex();}
  bool PrepareCompoundAdditions(){
   if(!CompoundEditing)return true;
   if(CompoundApplying){Status="AP.NativeChecking";return false;}

@@ -14,21 +14,21 @@ public partial class PlanSystem {
  internal readonly Dictionary<string,Entity> TreePrefabs=new Dictionary<string,Entity>();
  internal bool LandscapeOpen;
  internal readonly List<PlannedTree> PlannedTrees=new List<PlannedTree>();
- Plan treePlan;string treeKey;
+ Plan treePlan;(bool plant,int density,int ages,int seed,string species,int mode)? treeKey;
  internal int ActiveTreeDensity=>Villa?Mod.Options.VillaTreeDensity:Mod.Options.TreeDensity;
  internal void RefreshPlannedTrees(){
-  if(Draft==null&&!Saved.Any(p=>!p.TreePreviewReady&&!IsBuilt(p)&&p.CachedEdit?.Draft!=null))return;
+  if(Draft==null&&!Saved.Any(p=>!p.TreePreviewReady&&p.CachedEdit?.Draft!=null&&!IsBuilt(p)))return;
   CatalogTrees();RefreshStoredTreePreviews();
   if(Draft==null){PlannedTrees.Clear();treePlan=null;return;}var o=Mod.Options;
-  string key=o.PlantTrees+"|"+ActiveTreeDensity+"|"+o.TreeAges+"|"+o.TreeSeed+"|"+o.TreeSpeciesJson+"|"+o.TreePlacementMode;
-  if(ReferenceEquals(treePlan,Draft)&&treeKey==key)return;
+  var key=(o.PlantTrees,ActiveTreeDensity,o.TreeAges,o.TreeSeed,o.TreeSpeciesJson,o.TreePlacementMode);
+  if(ReferenceEquals(treePlan,Draft)&&treeKey.HasValue&&treeKey.Value.Equals(key))return;
   treePlan=Draft;treeKey=key;PlannedTrees.Clear();
   if(o.PlantTrees){var ids=new HashSet<string>(SelectedTrees());PlannedTrees.AddRange(new GreenSpace(Draft).Trees(Trees.Where(t=>ids.Contains(t.Id)).ToArray(),ActiveTreeDensity,o.TreeAges,o.TreeSeed,o.TreePlacementMode));}
   Revision++;
  }
  void RefreshStoredTreePreviews(){
   if(Trees.Count==0)return;
-  foreach(var stored in Saved){if(stored.TreePreviewReady||IsBuilt(stored)||stored.CachedEdit?.Draft==null)continue;
+  foreach(var stored in Saved){if(stored.TreePreviewReady||stored.CachedEdit?.Draft==null||IsBuilt(stored))continue;
    var settings=stored.Edit.Settings;var o=Mod.Options;
    T Read<T>(string key,T fallback){try{return settings!=null&&settings.TryGetValue(key,out var value)?(T)Convert.ChangeType(value,typeof(T),System.Globalization.CultureInfo.InvariantCulture):fallback;}catch{return fallback;}}
    if(Read("PlantTrees",true)){

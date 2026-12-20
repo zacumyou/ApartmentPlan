@@ -629,9 +629,7 @@
   "AP.Polygon": "مضلع",
   "AP.Brush": "فرشاة",
   "AP.BrushDiameter": "القطر",
-  "AP.BrushShape": "تعذر إكمال المنطقة. تراجع عن آخر ضربة أو بسّط الحدود.",
-
-
+  "AP.BrushShape": "تعذر تكوين منطقة واحدة. بقيت ضربات الفرشاة كما هي.",
   "AP.FilterSize": "حجم القطعة (خلايا)",
   "AP.FilterPack": "الحزمة",
   "AP.FilterSource": "المصدر",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "مدمج",
   "AP.LocalAsset": "محلي",
   "AP.SlabAngle": "زاوية التخطيط",
-  "AP.CalculatePlan": "احسب المخطط"
+  "AP.CalculatePlan": "احسب المخطط",
+  "AP.rotateLayout": "إعادة تخطيط الطرق والمباني",
+  "AP.TurnedRoadWarning": "قد لا تتصل بعض المباني التي تم تدويرها بالطريق.",
+  "AP.TurnedRoadStage": "قد لا تتصل بعض المباني التي تم تدويرها بالطريق. التطبيق يبني الطرق أولاً، ثم المباني بعد إطلاق المسار.",
+  "AP.RotateAll": "تدوير كل المباني",
+  "AP.RotateOne": "تدوير المبنى",
+  "AP.BrushSmall": "المساحة أقل من 100 م². لوّن مساحة إضافية صغيرة."
 }

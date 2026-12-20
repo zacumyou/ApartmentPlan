@@ -17,16 +17,25 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
         run(["node", "tools/build-interactive.cjs"], check=True,
             env=dict(os.environ, AP_PREVIEW_LANG=lang, AP_UNIT_PREVIEW=str(html)))
         page.goto(html.as_uri())
-        sliders = page.locator("[role=slider]")
+        rotation = page.locator('[role=slider][aria-valuemax="360"]')
+        rotation.wait_for(timeout=8000)
+        assert rotation.get_attribute("aria-valuemin") == "0"
+        sliders = page.locator('[role=slider]:not([aria-valuemax="360"])')
         sliders.nth(4).wait_for(timeout=8000)
         page.evaluate("document.documentElement.style.fontSize='1.25px'")
-        values = sliders.locator("[data-ui-quantity]")
-        assert values.count() == 5
+        values = page.locator("[role=slider] [data-ui-quantity]")
+        assert values.count() == 6
         values.evaluate_all(checker("check-layout"))
-        for slider in sliders.all():
+        for slider in page.locator("[role=slider]").all():
             slider.evaluate(checker("check-displayed"), {})
         assert sliders.nth(1).get_attribute("aria-valuenow") == "0.8"
         page.locator('[role=progressbar]').first.wait_for(state="hidden",timeout=5000)
+        assert page.locator('input[aria-label="'+rotation.get_attribute('aria-label')+'"]').count()==0
+        rotation.press("End")
+        assert rotation.get_attribute("aria-valuenow")=="360"
+        rotation.press("ArrowLeft")
+        assert rotation.get_attribute("aria-valuenow")=="359"
+        rotation.press("Home")
         overflow = sliders.nth(3)
         assert overflow.get_attribute("aria-valuenow") == "0"
         overflow.press("ArrowRight")

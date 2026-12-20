@@ -25,7 +25,7 @@ public partial class PlanOverlay {
  }
  void EndLabels(){if(measuring)submittedCount+=labels.Count;if(updateLabels){var json=Newtonsoft.Json.JsonConvert.SerializeObject(labels);if(json!=LabelJson)LabelJson=json;}}
  protected override void OnDestroy(){ClearLabels();base.OnDestroy();}
- internal void ClearLabels(){labels.Clear();labelNames.Clear();labelDraft=null;labelToken++;labelRevision=-1;nextLabelRefresh=0;LabelJson="[]";}
+ internal void ClearLabels(){ReleaseFrame();labels.Clear();labelNames.Clear();labelDraft=null;labelToken++;labelRevision=-1;nextLabelRefresh=0;LabelJson="[]";}
  internal bool PickLabel(string value,Plan current,out Point point){
   point=default;var parts=(value??"").Split('|');
   if(current==null||current!=labelDraft||parts.Length!=2||!int.TryParse(parts[0],out int token)||token!=labelToken||!int.TryParse(parts[1],out int index)||index<0||index>=current.Parcels.Count)return false;

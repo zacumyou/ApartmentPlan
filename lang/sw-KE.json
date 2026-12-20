@@ -629,9 +629,7 @@
   "AP.Polygon": "Poligoni",
   "AP.Brush": "Brashi",
   "AP.BrushDiameter": "Kipenyo",
-  "AP.BrushShape": "Imeshindikana kuthibitisha eneo. Tendua mchoro wa mwisho au rahisisha mpaka.",
-
-
+  "AP.BrushShape": "Imeshindikana kuunda eneo moja. Sehemu ulizopaka zimebaki.",
   "AP.FilterSize": "Ukubwa wa kiwanja (visanduku)",
   "AP.FilterPack": "Kifurushi",
   "AP.FilterSource": "Chanzo",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Ya mchezo",
   "AP.LocalAsset": "Ya ndani",
   "AP.SlabAngle": "Pembe ya mpangilio",
-  "AP.CalculatePlan": "Kokotoa mpangilio"
+  "AP.CalculatePlan": "Kokotoa mpangilio",
+  "AP.rotateLayout": "Panga upya barabara na majengo",
+  "AP.TurnedRoadWarning": "Baadhi ya majengo yaliyozungushwa huenda yasiunganishwe na barabara.",
+  "AP.TurnedRoadStage": "Baadhi ya majengo yaliyozungushwa huenda yasiunganishwe na barabara. Matumizi hujenga barabara kwanza, kisha majengo baada ya lane initialization.",
+  "AP.RotateAll": "Zungusha majengo yote",
+  "AP.RotateOne": "Zungusha jengo",
+  "AP.BrushSmall": "Eneo ni chini ya m² 100. Paka rangi zaidi kidogo."
 }

@@ -37,19 +37,25 @@ internal sealed partial class ResidentialLayout {
   PaveEnclosedParking();
   var original=exact.Where(r=>r.Kind==2).ToArray();if(original.Length==0)return;
   bool preferred=original.Where(r=>!r.ParkingAlongX).Sum(r=>r.ParkingSpaces)>=original.Where(r=>r.ParkingAlongX).Sum(r=>r.ParkingSpaces);
+  var probe=new Parcel{Kind=2};
   foreach(double wanted in new[]{48d,36d,24d,15d})foreach(bool horizontal in new[]{preferred,!preferred})
    for(int y=1;y<ny-1;y++){o.Cancellation.ThrowIfCancellationRequested();for(int x=1;x<nx-1;x++){
     if(map[x,y]!=Paved)continue;
     double run=Math.Floor(wanted/o.BayWidth)*o.BayWidth;
     if(run<o.MinFrontParkingSpaces*o.BayWidth)continue;
-    TryBackToBack(horizontal,horizontal?x0+x*cell:y0+y*cell,run,horizontal?y0+y*cell:x0+x*cell);
+    TryBackToBack(horizontal,horizontal?x0+x*cell:y0+y*cell,run,horizontal?y0+y*cell:x0+x*cell,probe);
    }}
  }
- bool TryBackToBack(bool horizontal,double along,double run,double across){
+ bool TryBackToBack(bool horizontal,double along,double run,double across,Parcel candidate){
   double bay=Snap(o.BayDepth),aisle=Snap(o.ParkingAisle),end=Snap(o.ParkingEndClearance);
   Parcel Part(double u,double v,double w,double h,int kind)=>new Parcel{Kind=kind,X=horizontal?u:v,Y=horizontal?v:u,W=horizontal?w:h,D=horizontal?h:w,ParkingAlongX=horizontal};
+  candidate.ParkingAlongX=horizontal;
+  candidate.W=horizontal?run:bay;candidate.D=horizontal?bay:run;
+  for(int i=0;i<2;i++){
+   candidate.X=horizontal?along:across+i*bay;candidate.Y=horizontal?across+i*bay:along;
+   if(!KindRectangle(candidate,Paved)||!ParkingSpace(candidate))return false;
+  }
   var rows=new[]{Part(along,across,run,bay,2),Part(along,across+bay,run,bay,2)};
-  if(rows.Any(r=>!KindRectangle(r,Paved)||!ParkingSpace(r)))return false;
   bool Space(Parcel r){
    if(!ParkingStreetSpace(r))return false;
    Bounds(r,out int a,out int b,out int c,out int d);

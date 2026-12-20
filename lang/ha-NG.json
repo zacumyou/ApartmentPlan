@@ -629,9 +629,7 @@
   "AP.Polygon": "Siffa mai kusurwoyi",
   "AP.Brush": "Buroshi",
   "AP.BrushDiameter": "Faɗin buroshi",
-  "AP.BrushShape": "Ba a iya kammala yankin ba. Soke zanen ƙarshe ko sauƙaƙa iyakar.",
-
-
+  "AP.BrushShape": "Ba a iya haɗa wurin zuwa yanki ɗaya ba. Abin da ka zana yana nan.",
   "AP.FilterSize": "Girman fili (murabba'ai)",
   "AP.FilterPack": "Kunshin",
   "AP.FilterSource": "Tushe",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Na wasan",
   "AP.LocalAsset": "Na cikin na'ura",
   "AP.SlabAngle": "Kusurwar tsari",
-  "AP.CalculatePlan": "Lissafa tsari"
+  "AP.CalculatePlan": "Lissafa tsari",
+  "AP.rotateLayout": "Sake tsara hanyoyi da gine-gine",
+  "AP.TurnedRoadWarning": "Wasu gine-ginen da aka juya na iya rasa hanyar shiga.",
+  "AP.TurnedRoadStage": "Wasu gine-ginen da aka juya na iya rasa hanyar shiga. Aika gina hanyoyi farko, sa'an nan kuma gine-gine bayan lane initialization.",
+  "AP.RotateAll": "Juya duk gine-gine",
+  "AP.RotateOne": "Juya gini",
+  "AP.BrushSmall": "Yankin bai kai 100 m² ba. Ƙara ɗan fenti."
 }

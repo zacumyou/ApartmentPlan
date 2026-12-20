@@ -60,6 +60,24 @@ internal sealed partial class ResidentialLayout {
     var path=FindRoute(start,(x,y)=>connected[x,y],o.Road);
     if(path!=null&&(best==null||path.Count<best.Count))best=path;
    }
+   // A through street may have both controls outside the grid. Project
+   // onto its in-site centreline without moving the authored endpoints.
+   if(best==null){
+    var mid=new Point(x0+nx*cell*.5,y0+ny*cell*.5);
+    Point? anchor=null;double nearest=double.MaxValue;
+    for(int i=1;i<route.Points.Count;i++){
+     var a=route.Points[i-1];var b=route.Points[i];
+     var q=VillaGeometry.Nearest(mid,a,b);
+     int x=X(q.X),y=Y(q.Y);
+     if(x<0||y<0||x>=nx||y>=ny||map[x,y]!=1)continue;
+     double distance=(q-mid).Length;
+     if(distance<nearest){anchor=q;nearest=distance;}
+    }
+    if(anchor.HasValue){
+     if(Joined(anchor.Value))continue;
+     best=FindRoute(anchor.Value,(x,y)=>connected[x,y],o.Road);
+    }
+   }
    if(best==null)throw new ManualRoadFailure(37,added.IndexOf(route),route.Points.Count,route.Curves.Count>0,o.Road);
    DrawRoute(best,o.Road,"main");
   }

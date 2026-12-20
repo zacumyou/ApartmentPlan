@@ -38,7 +38,23 @@ static class PlanEditTests {
   Check(!PlanEditData.Readable(broken),"malformed pending draft cannot replace original");
   broken.Pending=null;broken.Draft.ConstructionRoutes.Add(null);
   Check(!PlanEditData.Readable(broken),"malformed road isolated before edit");
+  void Invalid(Action<PlanEditData> damage,string reason){
+   var bad=PlanEditCodec.Decode(encoded);damage(bad);
+   Check(!PlanEditData.Readable(PlanEditCodec.Decode(PlanEditCodec.Encode(bad))),reason);
+  }
+  Invalid(d=>d.Draft.Parcels[0].X=double.NaN,"invalid parcel coordinate");
+  Invalid(d=>d.Entrances[0]=new Point(double.PositiveInfinity,0),"invalid entrance");
+  Invalid(d=>d.Draft.Shortfall=Array.Empty<double>(),"missing replacement accounting");
+  Invalid(d=>d.Draft.TowerGrassOutlines.Add(null),"null pavement loop");
+  Invalid(d=>d.Draft.Routes.Add(new PlanRoute{Points=new List<Point>{new Point(double.NaN,0)}}),"invalid road");
+  Invalid(d=>d.Draft.Parcels[0].PlacementOutline=new Point[1],"malformed footprint");
+  Invalid(d=>d.Elevation=float.NaN,"invalid elevation");
+  Invalid(d=>{d.Pending=PlanEditCodec.Decode(encoded);d.Pending.Draft.Origin=new Point(double.NaN,1);},"invalid pending origin");
   var archive=PlanArchive.Encode(data,encoded);
+  var cut=archive.Take(archive.Length-1).ToArray();cut[2]-=4;
+  try{PlanArchive.Read(i=>cut[i],cut.Length);throw new Exception("Missing gzip trailer accepted");}catch(System.IO.InvalidDataException){}
+  var legacy=System.Text.Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(data,PlanEditCodec.Settings));
+  Check(legacy.SequenceEqual(encoded),"streamed codec keeps original wire bytes");
   var header=PlanArchive.Header(i=>archive[i],archive.Length);
   Check(header.NativeCommitted&&header.Exclusions.Count==1&&header.Parking==plan.Parcels.Sum(r=>r.ParkingSpaces),"archive header selection, ownership and parking");
   Check(PlanEditCodec.Encode(restored).SequenceEqual(PlanEditCodec.Encode(PlanArchive.Read(i=>archive[i],archive.Length))),"lossless legacy to gzip roundtrip");
@@ -59,6 +75,9 @@ static class PlanEditTests {
    PlanArchive.Read(i=>compoundWords[i],compoundWords.Length).Pending.NativeCommitted,"compound history and pending construction survive migration");
   large.Draft.Diagnostics+="x";
   var largeJson=PlanEditCodec.Encode(large);
+  var direct=PlanArchive.EncodeCompound(large);
+  Check(direct[3]==largeJson.Length&&direct[0]!=PlanArchive.Tag&&
+   PlanEditCodec.Encode(PlanArchive.Read(i=>direct[i],direct.Length)).SequenceEqual(largeJson),"direct gzip checkpoint keeps compound bytes beyond manual quota");
   var placed=PlanArchive.EncodeCompound(large,largeJson);
   Check(largeJson.Length==5_120_001&&placed[0]!=PlanArchive.Tag&&PlanArchive.IsArchive(placed[0]),"large compound is independent of former plan size limit");
   Check(PlanArchive.Header(i=>placed[i],placed.Length).Name==large.Name&&

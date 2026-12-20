@@ -629,9 +629,7 @@
   "AP.Polygon": "Polígono",
   "AP.Brush": "Pincel",
   "AP.BrushDiameter": "Diámetro",
-  "AP.BrushShape": "No se pudo confirmar el área. Deshaz el último trazo o simplifica el contorno.",
-
-
+  "AP.BrushShape": "No se pudo formar una sola zona. Se conservan tus trazos.",
   "AP.FilterSize": "Solar (celdas)",
   "AP.FilterPack": "Paquete",
   "AP.FilterSource": "Origen",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Del juego",
   "AP.LocalAsset": "Local",
   "AP.SlabAngle": "Ángulo del conjunto",
-  "AP.CalculatePlan": "Calcular plano"
+  "AP.CalculatePlan": "Calcular plano",
+  "AP.rotateLayout": "Reorganizar vías y edificios",
+  "AP.TurnedRoadWarning": "Algunos edificios girados podrían quedar sin acceso por carretera.",
+  "AP.TurnedRoadStage": "Algunos edificios girados podrían quedar sin acceso por carretera. Aplicar construye carreteras primero, luego edificios después de la inicialización del carril.",
+  "AP.RotateAll": "Girar todos los edificios",
+  "AP.RotateOne": "Girar edificio",
+  "AP.BrushSmall": "La zona tiene menos de 100 m². Pinta un poco más."
 }

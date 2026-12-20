@@ -19,6 +19,11 @@ public partial class PlanSystem {
  Dictionary<string,int> lastPlanning;
  internal bool LayoutPending,LayoutOutdated;Action layoutRejected;Plan layoutPrevious;
  int nextVariation;bool seekingAlternative;
+ void RequestRotatedLayout(){
+  if(!Open||!CanReviewLayout||Mode!="preview"||NativeCommitted||NativeBusy||CompoundApplying||RoadPoints.Count!=0||
+     Draft.AllRotation%360==0||World.GetExistingSystemManaged<Game.Tools.ToolSystem>()?.activeTool is ConstructionTool)return;
+  CalculateLayout(gridRotation:(Draft.GridRotation+Draft.AllRotation)%360);
+ }
  void RequestAlternative(){
   if(!Open||!CanReviewLayout||NativeCommitted||NativeBusy||CompoundApplying||RoadPoints.Count!=0||
      (Mode!="entrance"&&Mode!="preview")||!Draft.Parcels.Any(r=>r.Kind==0)||
@@ -31,33 +36,39 @@ public partial class PlanSystem {
  void ScheduleLayout()=>layoutDebounce.Schedule(UnityEngine.Time.realtimeSinceStartupAsDouble);
  void ToggleAutoCalculate(){
   if(NativeCommitted||World.GetExistingSystemManaged<Game.Tools.ToolSystem>()?.activeTool is ConstructionTool)return;
+  if(Mode=="brush"&&Brush!=null){
+   if(!Mod.Options.AutoCalculate&&Brush.Count>0&&Boundary.Count==0&&!Brush.Changing)Brush.Delay.Release(UnityEngine.Time.realtimeSinceStartupAsDouble);
+   else Brush.Delay.Cancel();
+  }
   ChangeAutoCalculation();
  }
- void CalculateLayout(Action rejected=null,LayoutVariation variation=null){
+ void CalculateLayout(Action rejected=null,LayoutVariation variation=null,List<PlanRoute> brushRoads=null,int? gridRotation=null){
   EnsurePlanningCatalog();
   if(!catalogReady||CatalogLoading){Status="AP.CatalogLoading";Revision++;return;}
   EntranceLength=Mod.Options.EntranceLength;ReplacementIndex=-1;CancelLayout();LayoutOutdated=true;
   if(Entrances.Count==0||!Layout.Valid(Boundary)){Draft=null;Preview.Clear();LayoutOutdated=false;Status=Mode=="entrance"?"AP.PickEntrance":"AP.Draw";Revision++;return;}
   if(!Villa&&!Layout.HasHousingAsset(Assets.Where(a=>Selected.Contains(a.Id)),Tower,Mod.Options.TowerParkingAsset)){Draft=null;Preview.Clear();Status="AP.SelectAssets";Revision++;return;}
   if(!World.GetOrCreateSystemManaged<InvisibleRoadPrefabs>().Available){Status="AP.RoadPackMissing";Revision++;return;}
-  var existingVillaRoads=Villa?CollectVillaExistingRoads():new List<PlanRoute>();
+  var existingVillaRoads=Villa?(brushRoads??CollectVillaExistingRoads(Brush==null?null:new List<PlanRoute>())):new List<PlanRoute>();
   // Missing initialization must never silently turn into mismatched widths
   // and thousands of rejected housing candidates.
   string networkFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+"Low","Colossal Order","Cities Skylines II","Logs","ApartmentPlan");
   if(Trace.Detailed){var networkReport=JsonConvert.SerializeObject(new{utc=DateTime.UtcNow,main=Mod.Options.MainNetwork,mainReady=Network("main")!=null,aisle=AisleNetworkId,aisleReady=Network("aisle")!=null,audit=World.GetOrCreateSystemManaged<InvisibleRoadPrefabs>().Diagnostic()});
   if(Trace.Detailed)try{Directory.CreateDirectory(networkFolder);File.WriteAllText(Path.Combine(networkFolder,"layout-network-state.json"),networkReport);}catch(Exception e){Trace.Failure("layout.diagnostic.write",e);}}
   if(existingVillaRoads.Count==0&&((!Villa||Mod.Options.VillaCentralRoad)&&Network("main")==null||Network("aisle")==null||!ApartmentAisle(Network("aisle")))){Status="AP.NetworkUnavailable";Trace.Event("layout.networkUnavailable","main="+Mod.Options.MainNetwork+" found="+(Network("main")!=null)+" aisle="+AisleNetworkId+" found="+(Network("aisle")!=null));Revision++;return;}
-  if(Tower&&Mod.Options.TowerParkingAsset!=Settings.NoTowerParking&&(!Assets.Any(a=>a.Id==Mod.Options.TowerParkingAsset))){Status="AP.Tower.SelectParking";Revision++;return;}
-  if(Villa)Selected.RemoveWhere(id=>Assets.Any(a=>a.Id==id&&VillaLayout.Excluded(a)));
+  if(Tower&&Mod.Options.TowerParkingAsset!=Settings.NoTowerParking&&AssetById(Mod.Options.TowerParkingAsset)==null){Status="AP.Tower.SelectParking";Revision++;return;}
+  if(Villa)Selected.RemoveWhere(id=>AssetById(id) is Asset a&&VillaLayout.Excluded(a));
   foreach(var asset in Assets.Where(a=>Selected.Contains(a.Id)))EnsureAccessProfile(asset);
   if(Villa){if(VillaConnections.Any(c=>c.Tangent.Length<.1&&(c.Arms==null||c.Arms.Count==0)))DetectVillaConnections();SyncVillaEntrances();}
   var input=new LayoutInput{Boundary=Boundary,Entrances=Entrances,Assets=Assets.Where(a=>Selected.Contains(a.Id)).ToList(),Options=ConstructionOptions(),Ramps=Ramps,Zones=Zones,Roads=Roads};
   if(Villa&&existingVillaRoads.Count>0&&!ApartmentAisle(Network("aisle")))input.Options.ParkingAisle=0; // Keep existing frontage, never invent a missing alley width.
-  if(Villa){input.Options.VillaExistingRoads=existingVillaRoads;input.Options.VillaFrontageReach=Mod.Options.VillaConnectionDistance;}
+  if(Villa){input.Options.VillaExistingRoads=existingVillaRoads;input.Options.VillaFrontageReach=Brush==null?Mod.Options.VillaConnectionDistance:BrushFrontage.Reach(Mod.Options.VillaConnectionDistance);}
+  input.Options.GridRotation=gridRotation??(variation!=null?Draft.GridRotation:0);
+  if(input.Options.GridRotation!=0&&Villa)input.Options.VillaMesh=false;
   layoutReasons.Clear();failedLayoutStatus=null;failedLayoutInput=null;
   var json=JsonConvert.SerializeObject(input);input=JsonConvert.DeserializeObject<LayoutInput>(json);failedLayoutInput=json;
   string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)+"Low","Colossal Order","Cities Skylines II","Logs","ApartmentPlan");
-  seekingAlternative=variation!=null;
+  seekingAlternative=variation!=null||gridRotation.HasValue;
   if(!seekingAlternative)nextVariation=0;
   layoutPrevious=Draft;layoutRejected=rejected;LayoutPending=true;Status="AP.Calculating";Revision++;
   Trace.Event("layout.queued","points="+input.Boundary.Count+" assets="+input.Assets.Count);
@@ -89,6 +100,7 @@ public partial class PlanSystem {
    }
    input.Options.Timing?.Invoke("total",watch.ElapsedMilliseconds);
    if(Trace.Detailed)try{File.WriteAllText(Path.Combine(folder,"layout-last-result.json"),JsonConvert.SerializeObject(new{utc=DateTime.UtcNow,ms=watch.ElapsedMilliseconds,result.LayoutTimings,buildings=result.Parcels.Count(r=>r.Kind==0),parking=result.Parcels.Sum(r=>r.ParkingSpaces),result.Diagnostics,result.ParkingAccessFailures,result.RequiredAccessFailures}));}catch{}
+   if(gridRotation.HasValue&&!RotationLayout.CanUse(result,input.Assets,input.Options))return null;
    return variation!=null&&!variation.Accept(result)?null:result;
   });
  }

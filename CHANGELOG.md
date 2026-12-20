@@ -1,3 +1,21 @@
+# 0.1.254
+
+## 한국어
+
+- 계획도를 보면서 브러시로 구역을 더 칠하거나 마우스 오른쪽 버튼을 누른 채 드래그해 지울 수 있습니다. 기존 건물의 필지는 건너뛰며, 자동 계산을 켜 두면 손을 뗀 뒤 새 배치를 계산합니다.
+- 판상형·탑상형·빌라에서 건물 한 동이나 전체를 1°씩 돌릴 수 있습니다. 전체를 돌린 뒤에는 도로와 건물도 그 방향에 맞춰 다시 배치할 수 있습니다.
+- 기본 게임과 구독·로컬 에셋의 1세대 주택도 건물 목록에 표시됩니다. 빌라에서는 CS KR 2×2 외의 주택도 바로 찾을 수 있습니다.
+- 일부 판상형 단지에서 내부 도로가 끊기거나 건물과 겹치던 문제를 개선했습니다. 구역 양쪽을 가로지르는 수동 도로도 더 잘 인식합니다.
+- 대형 단지의 계획도 계산과 회전, 저장 및 불러오기에 필요한 임시 메모리를 줄였습니다.
+
+## English
+
+- Keep painting while viewing your plan, or right-drag to erase part of the site. The brush skips existing building lots. With Automatic calculation on, the plan updates after you release the brush.
+- Rotate one building or all buildings in 1° steps in slab, tower and villa layouts. After rotating the group, you can also replan the roads and buildings to match.
+- Single-household homes from the base game, subscriptions and local assets now appear in the building list. Villa browsing is no longer limited to CS KR 2×2 homes.
+- Improved internal road connections and reduced road overlaps with buildings in some slab layouts. Manually drawn roads that cross the entire site are now recognized more reliably.
+- Reduced temporary memory use when planning large sites, rotating buildings, saving and loading plans.
+
 # 0.1.228
 
 ## 한국어

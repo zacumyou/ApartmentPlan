@@ -22,6 +22,78 @@ internal static class BrushTests {
    Require(s.Outline(Wet,out _,out var restored)&&restored.Count==holes.Count,"undo outline");
   }
  }
+ static void RecoveryTests(){
+  bool Dry(int x,int y)=>false;
+  var block=new BrushSelection();
+  for(int y=0;y<22;y++)for(int x=0;x<28;x++)block.Stamp(P(x*4+2,y*4+2),2,Dry);
+  block.EndStroke();
+  int count=block.Count;
+  // A changed shoreline, an island touching it at a single corner and two
+  // diagonal wet cells must not be swallowed, even on a second attempt.
+  bool Wet(int x,int y)=>y==0&&x<4||x==4&&y==1||x==13&&y==12||x==14&&y==13;
+  Require(block.Finish(Wet,out var p,out var hs)&&Layout.Valid(p),"diagonal shore");
+  for(int y=0;y<22;y++)for(int x=0;x<28;x++){
+   var c=P(x*4+2,y*4+2);
+   Require((Layout.Inside(c,p)&&!hs.Any(h=>Layout.Inside(c,h)))!=Wet(x,y),"lost cell or water intrusion");
+  }
+  Require(block.Preview(Wet,out _,out var rows)&&!rows.Any(r=>r.a.X<54&&r.b.X>54&&Math.Abs(r.a.Y-50)<1),"preview over water");
+  Require(!block.Finish((x,y)=>x==14,out _,out _),"silent island loss");
+  Require(block.Count==count&&block.Finish(Dry,out var original,out var restored)&&restored.Count==0&&Layout.SignedArea(original)==count*16,"non-destructive retry");
+  Require(block.Undo()&&block.Count==0,"undo after recheck");
+  block.Stamp(P(2,2),2,Dry);
+  Require(!block.Finish(Dry,out _,out _)&&block.Count==1,"tiny selection");
+  var neck=new BrushSelection();
+  for(int x=0;x<35;x++){
+   bool thin=x>=12&&x<23;
+   for(int y=0;y<(thin?1:12);y++)neck.Stamp(P(x*4+2,y*4+2),2,Dry);
+  }
+  Require(neck.Finish(Dry,out var connected,out _)&&Layout.Inside(P(70,2),connected),"narrow neck");
+  foreach(int deg in new[]{0,14,31,43,66,113}){
+   double a=deg*Math.PI/180;
+   var s=new BrushSelection();
+   for(int j=0;j<21;j++)for(int i=0;i<=36;i++){
+    double x=(j%2==0?i:36-i)*14-252,y=j*14-140;
+    s.Stamp(P(x*Math.Cos(a)-y*Math.Sin(a),x*Math.Sin(a)+y*Math.Cos(a)),32,Dry);
+   }
+   Require(s.Finish(Dry,out var outline,out var holes)&&holes.Count==0&&Layout.Valid(outline),"rotated contour "+deg);
+   Require(s.Preview(Dry,out var border,out var strips)&&border.Select(e=>e.a).SequenceEqual(outline),"release and finish must agree "+deg);
+   Require(Math.Abs(strips.Sum(b=>(b.b-b.a).Length*b.width)-Layout.SignedArea(outline))<s.Count*.16,"scan fill "+deg);
+   if(deg==31)Require(outline.Count<=50,"jagged diagonal");
+   Require(Layout.SignedArea(outline)>=s.Count*16*.95&&Layout.SignedArea(outline)<=s.Count*16,"rotated area "+deg);
+   for(int i=0;i<outline.Count;i++){
+    var start=outline[i];var d=outline[(i+1)%outline.Count]-start;
+    var inward=P(-d.Y,d.X)*(.001/d.Length);
+    for(int k=0;k<d.Length*4;k++){
+     var test=start+d*((k+.5)/Math.Ceiling(d.Length*4))+inward;
+     Require(s.Has(BrushSelection.Index(test.X),BrushSelection.Index(test.Y)),"outside painted cells "+deg);
+    }
+   }
+  }
+ }
+ static void FrontageTests(){
+  var delay=new BrushDelay();delay.Release(1);
+  Require(!delay.Take(1.799,false)&&!delay.Take(1.8,true),"early or held brush");
+  delay.Release(2);Require(!delay.Take(2.79,false)&&delay.Take(2.8,false)&&!delay.Take(3,false),"one run per pause");
+  delay.Release(4);delay.Cancel();Require(!delay.Take(6,false),"manual mode");
+  foreach(double width in new[]{8d,18d,32d,48d})foreach(bool curved in new[]{false,true}){
+   double curb=-width/2;
+   var bez=new PlanBezier{A=P(-70,curb),B=P(10,curb-(curved?6:0)),C=P(110,curb),D=P(196,curb)};
+   var route=new PlanRoute{Width=width,Points=VillaGeometry.Sample(bez)};
+   var brush=new BrushSelection();var index=new BrushRoadIndex();
+   for(int i=1;i<route.Points.Count;i++)index.Add(new RoadFill.Edge(route.Points[i-1],route.Points[i],width));
+   bool Blocked(int x,int y)=>index.Blocked(P(4*x+2,4*y+2));
+   for(int y=12;y<=112;y+=10)for(int x=14;x<=115;x+=10)brush.Stamp(P(x,y),32,Blocked);
+   brush.EndStroke();
+   int before=brush.Count;
+   Require(brush.Finish(Blocked,out var outer,out _),"missing shape");
+   var streets=new List<PlanRoute>{route};
+   var gates=BrushFrontage.Find(brush,outer,streets,4);
+   Require(gates.Count>0&&gates.All(g=>route.Points.Contains(g.Road)&&TowerGeometry.Distance(g.Boundary,outer)<.001),"contact "+width+" "+curved);
+   Require(brush.Stamp(P(129,97),32,Blocked)&&brush.Count>before&&brush.Undo()&&brush.Count==before,"paint after calculation");
+   route.Points=route.Points.Select(q=>q+P(0,-10)).ToList();
+   Require(BrushFrontage.Find(brush,outer,streets,4).Count==0,"unpainted gap");
+  }
+ }
  internal static void Run(string folder){
   var even=new BrushSelection();
   var odd=new BrushSelection();
@@ -29,7 +101,7 @@ internal static class BrushTests {
   even.Stamp(P(0,0),38,OpenCell);
   odd.Stamp(P(0,0),38.5,OpenCell);
   Require(!even.Has(9,0)&&odd.Has(9,0),"77 m diameter must include the cell at (38,2)");
-  HoleTests();Directory.CreateDirectory(folder);
+  HoleTests();RecoveryTests();FrontageTests();Directory.CreateDirectory(folder);
   foreach(string name in new[]{"open","grid","junctions","coast","pond"}){
    var edges=new List<RoadFill.Edge>();
    void Road(Point a,Point b,double width){
@@ -61,9 +133,8 @@ internal static class BrushTests {
      long start=Stopwatch.GetTimestamp();var lines=s.Lines().ToList();var strips=s.Strips().ToList();refreshTicks+=Stopwatch.GetTimestamp()-start;
     }
     long commitStart=Stopwatch.GetTimestamp();
-    if(indexed){cache.Clear();Require(s.StillDry(Blocked),"final obstacle validation");}
-
-    Require(s.Outline(Blocked,out var outer,out var holes),"outline "+name);
+    if(indexed)cache.Clear();
+    Require(s.Finish(Blocked,out var outer,out var holes),"outline "+name);
     watch.Stop();double refresh=1000d*refreshTicks/Stopwatch.Frequency;
     double commit=1000d*(Stopwatch.GetTimestamp()-commitStart)/Stopwatch.Frequency;
     if(indexed&&trial>=0){refreshTimes.Add(refresh);commitTimes.Add(commit);}

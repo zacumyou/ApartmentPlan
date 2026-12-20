@@ -9,7 +9,7 @@ public partial class PlanSystem {
  string failedLayoutInput;
  string failedLayoutStatus;
  readonly List<string> frontageDetails=new List<string>();
- static readonly HashSet<string> errorStatuses=new HashSet<string>{"AP.BrushShape",
+ static readonly HashSet<string> errorStatuses=new HashSet<string>{"AP.BrushShape","AP.BrushSmall","AP.Villa.NoNearbyRoad",
   "AP.Error","AP.RoadPackMissing","AP.RoadAssetsInvalid","AP.CatalogFailed","AP.NetworkUnavailable","AP.FrontageRecalculate","AP.NativeBlocked",
   "AP.ParkingDecalMissing","AP.ParkingDecalRecalculate","AP.AccessIncomplete","AP.ParkingAccessIncomplete",
   "AP.InvalidBoundary","AP.InvalidAsset","AP.EntranceFit","AP.CurveFit","AP.ZoneFit","AP.ManualRoadFit",

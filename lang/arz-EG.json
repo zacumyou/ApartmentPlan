@@ -629,9 +629,7 @@
   "AP.Polygon": "مضلع",
   "AP.Brush": "فرشة",
   "AP.BrushDiameter": "القطر",
-  "AP.BrushShape": "مش ممكن تأكيد المنطقة. ارجع عن آخر ضربة أو بسّط الحدود.",
-
-
+  "AP.BrushShape": "ما قدرناش نكوّن منطقة واحدة. اللي لوّنته لسه موجود.",
   "AP.FilterSize": "مساحة الأرض (مربعات)",
   "AP.FilterPack": "الحزمة",
   "AP.FilterSource": "المصدر",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "من اللعبة",
   "AP.LocalAsset": "محلي",
   "AP.SlabAngle": "زاوية التخطيط",
-  "AP.CalculatePlan": "احسب المخطط"
+  "AP.CalculatePlan": "احسب المخطط",
+  "AP.rotateLayout": "رتّب الطرق والمباني من جديد",
+  "AP.TurnedRoadWarning": "بعض المباني اللي اتلفّت ممكن ما تكونش متوصلة بطريق.",
+  "AP.TurnedRoadStage": "بعض المباني اللي اتلفّت ممكن ما تكونش متوصلة بطريق. تطبيق يبني الطرق أولاً، بعدين المباني بعد تشكيل الشارع.",
+  "AP.RotateAll": "لف كل المباني",
+  "AP.RotateOne": "لف المبنى",
+  "AP.BrushSmall": "المساحة أقل من 100 م². لوّن شوية كمان."
 }

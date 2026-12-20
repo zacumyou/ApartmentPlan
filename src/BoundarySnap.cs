@@ -9,7 +9,32 @@ public struct SnapEdge {
 public sealed class SnapResult {
  public Point Position,Axis;public int Kind;public bool Close;public readonly List<SnapEdge> Guides=new List<SnapEdge>();
 }
+// Valid until the next world search. Compare the actual ring so a vertex
+// edit that preserves the point count cannot leave a stale guide.
+internal sealed class StationarySnap {
+ readonly List<Point> ring=new List<Point>();
+ SnapResult result;
+ Point cursor,axis;
+ double radius,close;
+ bool directions,guides,closing;
+ internal void Clear(){result=null;}
+ internal SnapResult Solve(Point p,List<Point> points,List<SnapEdge> nearby,Point right,double distance,double closeDistance,bool snapDirections,bool snapGuides,bool canClose){
+  if(result!=null&&p.X==cursor.X&&p.Y==cursor.Y&&axis.X==right.X&&axis.Y==right.Y&&distance==radius&&closeDistance==close&&
+     directions==snapDirections&&guides==snapGuides&&closing==canClose&&ring.Count==points.Count){
+   int i=0;while(i<points.Count&&ring[i].X==points[i].X&&ring[i].Y==points[i].Y)i++;
+   if(i==points.Count)return result;
+  }
+  result=BoundarySnap.Solve(p,points,nearby,right,distance,closeDistance,snapDirections,snapGuides,canClose);
+  cursor=p;axis=right;radius=distance;close=closeDistance;directions=snapDirections;guides=snapGuides;closing=canClose;
+  ring.Clear();ring.AddRange(points);return result;
+ }
+}
 public static class BoundarySnap {
+ // Rendering only. Keep the hit test and snap radii independent of the marker size.
+ internal static float RenderSize(float metres,float metresPerPixel,float minPixels,float maxPixels){
+  if(!(metresPerPixel>0)||float.IsInfinity(metresPerPixel))return metres;
+  return Math.Max(minPixels*metresPerPixel,Math.Min(maxPixels*metresPerPixel,metres));
+ }
  // The metre settings are upper limits. At closer zoom, each configured metre
  // corresponds to 1.5 screen pixels in the plane perpendicular to the view.
  public static double ZoomScale(double depth,double projectionY,int pixelHeight,bool orthographic){

@@ -629,9 +629,7 @@
   "AP.Polygon": "多角形",
   "AP.Brush": "ブラシ",
   "AP.BrushDiameter": "直径",
-  "AP.BrushShape": "区域を確定できません。最後のストロークを取り消すか、境界を単純にしてください。",
-
-
+  "AP.BrushShape": "1つの区域にまとめられませんでした。塗った範囲は残っています。",
   "AP.FilterSize": "敷地サイズ（マス）",
   "AP.FilterPack": "パッケージ",
   "AP.FilterSource": "入手元",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "ゲーム標準",
   "AP.LocalAsset": "ローカル",
   "AP.SlabAngle": "団地の配置角度",
-  "AP.CalculatePlan": "配置を計算"
+  "AP.CalculatePlan": "配置を計算",
+  "AP.rotateLayout": "道路と建物を再配置",
+  "AP.TurnedRoadWarning": "回転した建物の一部が道路に接続できない場合があります。",
+  "AP.TurnedRoadStage": "回転した建物の一部が道路に接続できない場合があります。 道路を最初に建設し レーンの初期化後に建物を適用します",
+  "AP.RotateAll": "全棟を回転",
+  "AP.RotateOne": "選択した棟を回転",
+  "AP.BrushSmall": "区域が100 m²未満です。もう少し塗ってください。"
 }

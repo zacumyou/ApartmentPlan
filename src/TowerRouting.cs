@@ -27,7 +27,10 @@ public sealed class TowerRouting {
   if(staticClearance.Count<32768)staticClearance[key]=clear;
   return clear;
  }
- bool ComputeClearance(Point a,Point b,bool branch){if((b-a).Length<.001)return true;var shape=VillaGeometry.Box((a+b)*.5,VillaGeometry.Unit(b-a),o.ParkingAisle-.02,(b-a).Length);
+ readonly Point[] clearanceShape=new Point[4];
+ bool ComputeClearance(Point a,Point b,bool branch){if((b-a).Length<.001)return true;
+  var shape=clearanceShape;
+  VillaGeometry.WriteBox(shape,(a+b)*.5,VillaGeometry.Unit(b-a),o.ParkingAisle-.02,(b-a).Length);
   if(!branch&&!TurnClear(a,b))return Reject("AP.LayoutReason.TurnGap");
   double left=shape[0].X,right=left,bottom=shape[0].Y,top=bottom;
   for(int i=1;i<shape.Length;i++){left=Math.Min(left,shape[i].X);right=Math.Max(right,shape[i].X);bottom=Math.Min(bottom,shape[i].Y);top=Math.Max(top,shape[i].Y);}
@@ -98,11 +101,13 @@ public sealed class TowerRouting {
   var dir=VillaGeometry.Unit(front.D-front.A);double length=(front.D-front.A).Length;
   // A tangent continuation beyond the frontage is continuous road, not a new
   // branch tucked into a bend. All of the bend must remain beyond that end.
-  foreach(var end in new[]{curve.A,curve.D}){
+  for(int side=0;side<2;side++){
+   var end=side==0?curve.A:curve.D;
    var tangent=VillaGeometry.Unit((end-curve.A).Length<.001?curve.B-curve.A:curve.D-curve.C);
    if(Math.Abs(Layout.Cross(dir,tangent))>.0001||Math.Abs(Layout.Cross(dir,end-front.A))>.001)continue;
-   var projections=points.Select(q=>SiteFrame.Dot(q-front.A,dir)).ToArray();
-   if(projections.Max()<=.001||projections.Min()>=length-.001)return true;
+   double min=double.MaxValue,max=double.MinValue;
+   foreach(var q in points){double value=SiteFrame.Dot(q-front.A,dir);min=Math.Min(min,value);max=Math.Max(max,value);}
+   if(max<=.001||min>=length-.001)return true;
   }
   for(int i=1;i<points.Count;i++)if(SegmentDistance(points[i-1],points[i],front.A,front.D)<gap-.001)return false;
   return true;
@@ -123,9 +128,11 @@ public sealed class TowerRouting {
   return true;
  }
  bool StaticRouteClear(PlanRoute route){
-  var lines=route.Curves.Where(IsLine).ToArray();for(int i=0;i<lines.Length;i++)for(int j=0;j<i;j++)if(ParallelPair(lines[i].A,lines[i].D,lines[j],r["ParallelGap"]))return false;
-  if(route.Curves.Any(c=>!IsLine(c)&&!FrontClear(c)))return false;
-  if(!route.Points.Skip(1).Select((q,i)=>Clear(route.Points[i],q)).All(q=>q))return false;
+  var curves=route.Curves;
+  for(int i=1;i<curves.Count;i++)if(IsLine(curves[i]))
+   for(int j=0;j<i;j++)if(IsLine(curves[j])&&ParallelPair(curves[i].A,curves[i].D,curves[j],r["ParallelGap"]))return false;
+  foreach(var c in curves)if(!IsLine(c)&&!FrontClear(c))return false;
+  for(int i=1;i<route.Points.Count;i++)if(!Clear(route.Points[i-1],route.Points[i]))return false;
   return true;
  }
  bool Clear(PlanRoute route)=>StaticRouteClear(route)&&CurveGapsClear(route,p.Routes.Where(q=>q.Use!="pedestrian").SelectMany(q=>q.Curves).Where(c=>!IsLine(c)));
@@ -135,7 +142,7 @@ public sealed class TowerRouting {
   points=VillaGeometry.Sample(bend,1);if(bendSamples.Count<4096)bendSamples[bend]=points;return points;
  }
  bool CurveGapsClear(PlanRoute route,IEnumerable<PlanBezier> existing){
-  foreach(var curve in route.Curves.Where(c=>!IsLine(c)))foreach(var old in existing){
+  foreach(var curve in route.Curves)if(!IsLine(curve))foreach(var old in existing){
    if(BoundsApart(curve,old,r["CurveGap"]))continue;
    if((curve.A-old.A).Length<.01&&(curve.D-old.D).Length<.01)continue;
    var a=BendSamples(curve);var b=BendSamples(old);double gap=r["CurveGap"]-.01;
@@ -218,6 +225,11 @@ public sealed class TowerRouting {
  // Static turn clearance survives searches on this same packing. Curve gaps
  // to connected streets are still checked against the current route set.
  readonly Dictionary<(double,double,double,double,double,double),PlanRoute> turnTemplates=new Dictionary<(double,double,double,double,double,double),PlanRoute>();
+ // Search coordinates and goals change between calls. Generation stamps
+ // keep the heuristic local to a search without allocating a grid per call.
+ double[] distances=Array.Empty<double>();
+ int[] distanceEpoch=Array.Empty<int>();
+ int epoch;
  List<PlanBezier> Find(Point start,List<Point> targets){
   searchCalls++;
   using(var timing=LayoutFunctionTiming.Start(o.FunctionTiming,"TowerRouting.Find")){
@@ -244,12 +256,19 @@ public sealed class TowerRouting {
   }
   int nx=xs.Length,ny=ys.Length;searchNodes+=(long)nx*ny;Point Node(int i)=>XY(new Point(xs[i/ny],ys[i%ny]));
   int Index(Point q){var uv=UV(q);return Array.IndexOf(xs,Math.Round(uv.X,4))*ny+Array.IndexOf(ys,Math.Round(uv.Y,4));}
-  int source=Index(start);var goals=new HashSet<int>(targets.Select(Index));var queue=new SearchQueue();var cost=new Dictionary<(int,int,double),double>();var turnCache=new Dictionary<(int,int,int),bool>();var heuristics=new double?[nx*ny];var edgeCache=new Dictionary<long,bool>();double minrun=2*r["RoadRadius"]+r["CurveGap"];
+  int source=Index(start);var goals=new HashSet<int>(targets.Select(Index));var queue=new SearchQueue();var cost=new Dictionary<(int,int,double),double>();var turnCache=new Dictionary<(int,int,int),bool>();var edgeCache=new Dictionary<long,bool>();double minrun=2*r["RoadRadius"]+r["CurveGap"];
+  int required=checked(nx*ny);
+  if(required>distances.Length){
+   int size=Math.Max(required,distances.Length*2);
+   distances=new double[size];distanceEpoch=new int[size];
+  }
+  if(epoch==int.MaxValue){Array.Clear(distanceEpoch,0,distanceEpoch.Length);epoch=0;}
+  epoch++;
   double Heuristic(int id){
-   if(heuristics[id].HasValue)return heuristics[id].Value;
+   if(distanceEpoch[id]==epoch)return distances[id];
    var point=Node(id);double best=double.MaxValue;
    foreach(var goal in targets){var delta=point-goal;best=Math.Min(best,delta.X*delta.X+delta.Y*delta.Y);}
-   double result=Math.Sqrt(best);heuristics[id]=result;return result;
+   double result=Math.Sqrt(best);distances[id]=result;distanceEpoch[id]=epoch;return result;
   }
   void Push(State s){var key=(s.Node,s.Dir,Math.Round(Math.Min(minrun,s.Run),1));if(cost.TryGetValue(key,out var old)&&old<=s.Cost)return;cost[key]=s.Cost;queue.Add(s.Cost+Heuristic(s.Node),s);}
   Push(new State{Node=source,Dir=-1,Run=minrun});int iterations=0;

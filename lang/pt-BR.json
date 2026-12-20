@@ -629,9 +629,7 @@
   "AP.Polygon": "Polígono",
   "AP.Brush": "Pincel",
   "AP.BrushDiameter": "Diâmetro",
-  "AP.BrushShape": "Não foi possível confirmar a área. Desfaça a última pincelada ou simplifique o contorno.",
-
-
+  "AP.BrushShape": "Não foi possível formar uma única área. Suas pinceladas foram mantidas.",
   "AP.FilterSize": "Lote (células)",
   "AP.FilterPack": "Pacote",
   "AP.FilterSource": "Origem",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Do jogo",
   "AP.LocalAsset": "Local",
   "AP.SlabAngle": "Ângulo do conjunto",
-  "AP.CalculatePlan": "Calcular planta"
+  "AP.CalculatePlan": "Calcular planta",
+  "AP.rotateLayout": "Reorganizar vias e edifícios",
+  "AP.TurnedRoadWarning": "Alguns edifícios girados podem ficar sem acesso à rua.",
+  "AP.TurnedRoadStage": "Alguns edifícios girados podem ficar sem acesso à rua. Aplicar construi estradas primeiro, depois edifícios após inicialização de faixa.",
+  "AP.RotateAll": "Girar todos os edifícios",
+  "AP.RotateOne": "Girar edifício",
+  "AP.BrushSmall": "A área tem menos de 100 m². Pinte um pouco mais."
 }

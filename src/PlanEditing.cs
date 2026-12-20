@@ -69,12 +69,12 @@ public partial class PlanSystem {
   var d=stored.Released?original:original?.Pending??original;
   var boundary=d?.Boundary??StoredBoundary(stored);if(!Layout.Valid(boundary)){Status="AP.LegacyUneditable";return;}
   CancelCompoundReplacement();RestoreCompoundDraft();CancelLayout();waitForSiteCalculation=false;villaBoundaryDirty=false;LayoutOutdated=false;Mod.Options.GenerateSurfaceParking=true;Mod.Options.ParkingInOpenSpace=false;
-  Boundary.Clear();Boundary.AddRange(boundary);Entrances.Clear();VillaConnections.Clear();Zones.Clear();Ramps.Clear();ClearRoadEdit();ZonePoints.Clear();Preview.Clear();ReplacementIndex=-1;
+  Brush=null;Boundary.Clear();Boundary.AddRange(boundary);Entrances.Clear();VillaConnections.Clear();Zones.Clear();Ramps.Clear();ClearRoadEdit();ZonePoints.Clear();Preview.Clear();ReplacementIndex=-1;
   NativeAuditAvailable=false;EditingPlan=stored.Released?-1:stored.Info.Number;SelectedPlan=-1;NativeCommitted=false;
   Elevation=d?.Elevation??stored.Shapes[0].A.y;
   if(d!=null){
    VillaConnections.AddRange(d.VillaConnections??new List<VillaConnection>());Entrances.AddRange(d.Entrances);Zones.AddRange(d.Zones??new List<ManualZone>());Ramps.AddRange(d.Ramps??new List<Parcel>());Roads.AddRange(d.Roads??new List<ManualRoad>());
-   Selected.Clear();foreach(var id in d.Selected??new string[0])if(Assets.Any(a=>a.Id==id))Selected.Add(id);
+   Selected.Clear();foreach(var id in d.Selected??new string[0])if(AssetById(id)!=null)Selected.Add(id);
    Mod.Options.ParkingInOpenSpace=false;Mod.Options.PlanMode=0;Mod.Options.SlabAngle=0;Mod.Options.GrassSurfaces=false;Mod.Options.VillaTreeDensity=30;Mod.Options.TreePlacementMode=0;Mod.Options.BuildingPattern=0;Mod.Options.AllowMainTJunctions=true;
    // Old villa saves used the shared main-road preference; preserve their selection.
    Mod.Options.VillaRoadOverlap=0; // Do not inherit overlap permission from another site.
@@ -136,7 +136,9 @@ public partial class PlanSystem {
   if(Draft.Parcels.Any(p=>p.Kind==2&&p.ParkingSpaces>0)&&!ResolveParkingDecal(out _)){Status="AP.ParkingDecalMissing";return;}
   if(Draft.Parcels.Any(p=>p.Kind==2&&p.ParkingSpaces>0&&(Math.Abs((p.ParkingAlongX?p.W:p.D)/p.ParkingSpaces-ParkingPitch)>.01||(p.ParkingAlongX?p.D:p.W)+.01<DecalDepth))){Status="AP.ParkingDecalRecalculate";return;}
   frontageDetails.Clear();
-  int missingFronts=FrontageNetwork.Missing(Draft,Assets,Network("aisle")?.Width??0,Mod.Options.ParkingPavingMargin,frontageDetails,evidence:FrontageEvidence);
+  var rotatedWarnings=new List<Parcel>();
+  int missingFronts=FrontageNetwork.Missing(Draft,Assets,Network("aisle")?.Width??0,Mod.Options.ParkingPavingMargin,frontageDetails,evidence:FrontageEvidence,rotatedWarnings:rotatedWarnings,catalog:AssetsById);
+  Draft.RotationWarnings=rotatedWarnings.Count;
   FrontageMissing=missingFronts;
   foreach(var detail in frontageDetails)Trace.Event("construction.frontage.missing",detail);
   Trace.Event("construction.frontage.network","missing="+missingFronts+" network="+(Network("aisle")?.Id??"existing"));

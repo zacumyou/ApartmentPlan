@@ -629,9 +629,7 @@
   "AP.Polygon": "Polygon",
   "AP.Brush": "Pinsel",
   "AP.BrushDiameter": "Durchmesser",
-  "AP.BrushShape": "Das Gebiet konnte nicht übernommen werden. Letzten Pinselstrich zurücknehmen oder die Grenze vereinfachen.",
-
-
+  "AP.BrushShape": "Es konnte keine zusammenhängende Fläche gebildet werden. Die Pinselstriche bleiben erhalten.",
   "AP.FilterSize": "Grundstück (Zellen)",
   "AP.FilterPack": "Paket",
   "AP.FilterSource": "Quelle",
@@ -639,5 +637,11 @@
   "AP.BuiltinAsset": "Grundspiel",
   "AP.LocalAsset": "Lokal",
   "AP.SlabAngle": "Ausrichtungswinkel",
-  "AP.CalculatePlan": "Plan berechnen"
+  "AP.CalculatePlan": "Plan berechnen",
+  "AP.rotateLayout": "Straßen und Gebäude neu planen",
+  "AP.TurnedRoadWarning": "Einige gedrehte Gebäude haben eventuell keinen Straßenanschluss.",
+  "AP.TurnedRoadStage": "Einige gedrehte Gebäude haben eventuell keinen Straßenanschluss. Anwendbar bauen erst Straßen, dann Gebäude nach Lenk-Initialisierung.",
+  "AP.RotateAll": "Alle Gebäude drehen",
+  "AP.RotateOne": "Gebäude drehen",
+  "AP.BrushSmall": "Die Fläche ist kleiner als 100 m². Male noch etwas dazu."
 }

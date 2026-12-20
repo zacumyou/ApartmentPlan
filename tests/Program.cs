@@ -56,7 +56,7 @@ class Program {
  if(args.Length==2&&args[0]=="--slab-gallery"){LayoutSweep.SlabGallery(args[1]);return;}
  if(args.Length==2&&args[0]=="--polygon-limits"){LayoutSweep.PolygonLimits(args[1]);return;}
  if(args.Length==2&&args[0]=="--layout-sweep"){LayoutSweep.Run(args[1]);return;}
- if(args.Length==1&&args[0]=="--workflow"){PlanSystem.VerifyWorkflow();LayoutWorkerTests.Run();return;}
+ if(args.Length==1&&args[0]=="--workflow"){PlanSystem.VerifyWorkflow();LayoutWorkerTests.Run();BrushCurbTests.Run();RotationTests.Run();return;}
  if(args.Length==1&&args[0]=="--boundary-transitions"){BoundaryTransitions();return;}
  if(args.Length>2&&args[0]=="--issue-replay"){
  var input=Newtonsoft.Json.JsonConvert.DeserializeObject<ReplayInput>(System.IO.File.ReadAllText(args[1]));

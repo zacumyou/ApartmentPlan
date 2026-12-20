@@ -214,9 +214,13 @@ internal sealed partial class ResidentialLayout {
   for(int y=b0;y<d;y++)for(int x=a;x<c;x++)if(reserved[x,y]||edgeGreen[x,y]||map[x,y]!=Green&&map[x,y]!=Paved&&(map[x,y]!=CourtGreen||o.ParkingIsland>0))return false;
   if(!SiteContains(r)||!ClearOfMain(r))return false;
   // Infill must not reintroduce a full-width walk along every building either.
-  foreach(var lot in exact.Where(p=>p.Kind==0)){
+  foreach(var lot in exact){
+   if(lot.Kind!=0)continue;
    if(Layout.Overlap(lot,r))return false;
-   if(!o.PedestrianNetwork)continue;var asset=assets.Find(a=>a.Id==lot.AssetId);if(asset==null)continue;
+   if(!o.PedestrianNetwork)continue;
+   Asset asset=null;
+   foreach(var item in assets)if(item.Id==lot.AssetId){asset=item;break;}
+   if(asset==null)continue;
    foreach(var access in asset.PedestrianAccess){
     double half=Snap(o.Walkway)/2+cell;var target=BuildingPlacement.AccessTarget(lot,asset,access,half);
     if(Layout.Overlap(r,new Parcel{X=target.X-half,Y=target.Y-half,W=2*half,D=2*half}))return false;
@@ -298,6 +302,7 @@ internal sealed partial class ResidentialLayout {
   }
   // original is the same immutable row snapshot used by the exact overlap test.
   var candidateMask=ParkingCandidateMask.Build(original,nx,ny,x0,y0,cell,Math.Max(Snap(40),2*bay+widths.Max()),bay+widths.Max());
+  var area=new Parcel{Kind=8};
   foreach(double aisle in widths)
    foreach(double wanted in new[]{40.0,32.0,24.0,18.0})for(int rotation=0;rotation<2;rotation++)
     for(int y=1;y<ny-1;y++)for(int x=1;x<nx-1;x++){
@@ -306,9 +311,10 @@ internal sealed partial class ResidentialLayout {
      if(!candidateMask[x,y])continue;
      if(map[x,y]!=Green&&map[x,y]!=CourtGreen&&map[x,y]!=Paved)continue;
      double length=Snap(wanted),width=2*bay+aisle;
-     Parcel Part(double u,double v,double w,double h,int kind=8)=>new Parcel{Kind=kind,X=x0+x*cell+(rotation==0?u:v),Y=y0+y*cell+(rotation==0?v:u),W=rotation==0?w:h,D=rotation==0?h:w,ParkingAlongX=rotation==0};
-     var area=Part(0,0,length,width);
-     if(!original.Any(p=>Layout.Overlap(p,area,bay+aisle))||!ParkingSpace(area))continue;
+     area.X=x0+x*cell;area.Y=y0+y*cell;area.W=rotation==0?length:width;area.D=rotation==0?width:length;area.ParkingAlongX=rotation==0;
+     bool close=false;
+     foreach(var existing in original)if(Layout.Overlap(existing,area,bay+aisle)){close=true;break;}
+     if(!close||!ParkingSpace(area))continue;
      double run=Math.Floor((length-2*end)/o.BayWidth)*o.BayWidth;
      int count=(int)Math.Round(run/o.BayWidth);if(count<o.MinFrontParkingSpaces)continue;
      TryParkingPair(rotation==0,(rotation==0?area.X:area.Y)+end,run,rotation==0?area.Y:area.X,aisle);
@@ -350,16 +356,24 @@ internal sealed partial class ResidentialLayout {
   double target=plan.Homes>0?Math.Ceiling(plan.Homes*o.ParkingPerHome*o.SurfaceParkingShare):plan.Area*o.Parking/o.SpaceArea;
   // Fill already served space after all housing is fixed. No dwelling is lost
   // to a parking quota. Shortfall remains visible; no underground capacity invented.
+  // Reuse rejected probes only. Each committed bay keeps its own object.
+  var bay=new Parcel{Kind=2};var front=new Parcel();
   foreach(double wanted in new[]{40.0,25.0,15.0,10.0})for(int rotation=0;rotation<2;rotation++)
    for(int y=1;y<ny-1;y++)for(int x=1;x<nx-1;x++){
     if(spaces>=target)return;if(map[x,y]!=Green&&map[x,y]!=Paved&&map[x,y]!=CourtGreen)continue;
     double length=Math.Floor(wanted/o.BayWidth)*o.BayWidth;
-    var bay=new Parcel{Kind=2,X=x0+x*cell,Y=y0+y*cell,W=rotation==0?length:o.BayDepth,D=rotation==0?o.BayDepth:length,ParkingAlongX=rotation==0,ParkingSpaces=(int)Math.Round(length/o.BayWidth)};
-    double aisle=o.ParkingAisle;
-    var fronts=rotation==0?new[]{new Parcel{X=bay.X,Y=bay.Y-aisle,W=bay.W,D=aisle},new Parcel{X=bay.X,Y=bay.Y+bay.D,W=bay.W,D=aisle}}:new[]{new Parcel{X=bay.X-aisle,Y=bay.Y,W=aisle,D=bay.D},new Parcel{X=bay.X+bay.W,Y=bay.Y,W=aisle,D=bay.D}};
-    if(!fronts.Any(r=>{if(rotation==0){r.X-=o.ParkingEndClearance;r.W+=2*o.ParkingEndClearance;}else{r.Y-=o.ParkingEndClearance;r.D+=2*o.ParkingEndClearance;}return RoadRectangle(r);}))continue;
+    bay.X=x0+x*cell;bay.Y=y0+y*cell;bay.W=rotation==0?length:o.BayDepth;bay.D=rotation==0?o.BayDepth:length;
+    double aisle=o.ParkingAisle,pad=o.ParkingEndClearance;
+    if(rotation==0){
+     front.X=bay.X-pad;front.W=bay.W+2*pad;front.D=aisle;front.Y=bay.Y-aisle;
+     if(!RoadRectangle(front)){front.Y=bay.Y+bay.D;if(!RoadRectangle(front))continue;}
+    }else{
+     front.Y=bay.Y-pad;front.D=bay.D+2*pad;front.W=aisle;front.X=bay.X-aisle;
+     if(!RoadRectangle(front)){front.X=bay.X+bay.W;if(!RoadRectangle(front))continue;}
+    }
     if(!ParkingSpace(bay))continue;
-    Paint(bay,Fixed);exact.Add(bay);spaces+=bay.ParkingSpaces;
+    bay.ParkingAlongX=rotation==0;bay.ParkingSpaces=(int)Math.Round(length/o.BayWidth);
+    Paint(bay,Fixed);exact.Add(bay);spaces+=bay.ParkingSpaces;bay=new Parcel{Kind=2};
     if(rotation==0)x+=(int)Math.Ceiling((length+Math.Max(2,o.ParkingIsland))/cell)-1;
    }
  }
